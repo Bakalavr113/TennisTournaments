@@ -10,7 +10,7 @@ import { StatsTab } from './StatsTab'
 import { fmtDate, LOSS, WIN } from './useProfileData'
 
 /** Head-to-head between the viewer and this player (all-time). */
-function HeadToHead({ me, other }: { me: string; other: string }) {
+function HeadToHead({ me, other, otherName }: { me: string; other: string; otherName: string }) {
 	const { t } = useTranslation()
 	const { data } = useQuery({
 		queryKey: ['h2h', me, other],
@@ -33,39 +33,47 @@ function HeadToHead({ me, other }: { me: string; other: string }) {
 			{!data || data.length === 0 ? (
 				<span className="text-sm text-text-muted">{t('profile.h2hEmpty')}</span>
 			) : (
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
-					<div className="flex items-baseline gap-2">
-						<span className="text-3xl font-bold" style={{ color: WIN }}>
-							{wins}
-						</span>
-						<span className="text-text-muted">:</span>
-						<span className="text-3xl font-bold" style={{ color: LOSS }}>
-							{losses}
-						</span>
-						<span className="ml-1 text-xs text-text-muted">
-							({t('profile.h2hYou')} : {t('profile.opponent').toLowerCase()})
-						</span>
+				<div className="grid gap-4 sm:grid-cols-[auto_1fr]">
+					{/* score panel */}
+					<div className="flex items-center justify-center gap-5 rounded-(--radius-md) bg-surface-2 px-6 py-4 sm:min-w-56">
+						<div className="flex flex-col items-center">
+							<span className="text-4xl font-bold leading-none" style={{ color: WIN }}>
+								{wins}
+							</span>
+							<span className="mt-1.5 text-xs text-text-muted">{t('profile.h2hYou')}</span>
+						</div>
+						<span className="text-2xl text-border">:</span>
+						<div className="flex flex-col items-center">
+							<span className="text-4xl font-bold leading-none" style={{ color: LOSS }}>
+								{losses}
+							</span>
+							<span className="mt-1.5 max-w-24 truncate text-xs text-text-muted">{otherName}</span>
+						</div>
 					</div>
-					<ul className="flex flex-1 flex-col text-sm">
-						{data.slice(0, 4).map((m) => (
-							<li key={m.match_id} className="flex items-center gap-3 py-1">
-								<span
-									className="inline-flex size-5 items-center justify-center rounded-full text-[10px] font-bold text-white"
-									style={{ background: m.won ? WIN : LOSS }}
-								>
-									{m.won ? 'В' : 'П'}
-								</span>
-								<span className="font-mono">{m.score ?? 'w/o'}</span>
-								<Link
-									to={`/tournaments/${m.tournament_id}`}
-									className="min-w-0 flex-1 truncate text-text-muted hover:underline"
-								>
-									{m.tournament_title}
-								</Link>
-								<span className="text-xs text-text-muted">{fmtDate(m.created_at)}</span>
-							</li>
-						))}
-					</ul>
+					{/* last matches */}
+					<div className="flex min-w-0 flex-col sm:border-l sm:border-border sm:pl-4">
+						<span className="pb-1 text-xs text-text-muted">{t('profile.h2hLast')}</span>
+						<ul className="flex flex-col divide-y divide-border text-sm">
+							{data.slice(0, 4).map((m) => (
+								<li key={m.match_id} className="flex items-center gap-3 py-2">
+									<span
+										className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+										style={{ background: m.won ? WIN : LOSS }}
+									>
+										{m.won ? 'В' : 'П'}
+									</span>
+									<span className="w-28 shrink-0 font-mono">{m.score ?? 'w/o'}</span>
+									<Link
+										to={`/tournaments/${m.tournament_id}`}
+										className="min-w-0 flex-1 truncate text-text-muted hover:underline"
+									>
+										{m.tournament_title}
+									</Link>
+									<span className="shrink-0 text-xs text-text-muted">{fmtDate(m.created_at)}</span>
+								</li>
+							))}
+						</ul>
+					</div>
 				</div>
 			)}
 		</Card>
@@ -115,7 +123,9 @@ export function PlayerProfilePage() {
 				← {t('nav.players')}
 			</Link>
 			<ProfileHeader profile={profile} />
-			{session && <HeadToHead me={session.user.id} other={id} />}
+			{session && (
+				<HeadToHead me={session.user.id} other={id} otherName={profile.first_name ?? '—'} />
+			)}
 			<StatsTab profile={profile} basePath={`/players/${id}`} />
 		</section>
 	)
