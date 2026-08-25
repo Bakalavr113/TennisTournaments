@@ -11,6 +11,8 @@ import { LoginPage } from './pages/LoginPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { PlayersPage } from './pages/players/PlayersPage'
 import { MyProfilePage } from './pages/profile/MyProfilePage'
+import { PlayerProfilePage } from './pages/profile/PlayerProfilePage'
+import { ProfileSectionPage } from './pages/profile/ProfileSectionPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TournamentPage } from './pages/tournaments/TournamentPage'
 import { ArchivePage, TournamentsPage } from './pages/tournaments/TournamentsPage'
@@ -35,7 +37,10 @@ export default function App() {
 							{/* members only */}
 							<Route element={<RequireAuth />}>
 								<Route path="players" element={<PlayersPage />} />
+								<Route path="players/:id" element={<PlayerProfilePage />} />
+								<Route path="players/:id/:section" element={<ProfileSectionPage />} />
 								<Route path="me" element={<MyProfilePage />} />
+								<Route path="me/:section" element={<ProfileSectionPage />} />
 								<Route path="settings" element={<SettingsPage />} />
 								<Route element={<RequireAdmin />}>
 									<Route path="admin" element={<AdminPage />} />

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import {
 	Badge,
 	Button,
@@ -139,10 +140,16 @@ function PlayerRow({ player, phone }: { player: Profile; phone?: string | null }
 
 	return (
 		<Card
-			className={`flex items-center gap-3 p-3.5 transition-opacity ${
+			className={`relative flex items-center gap-3 p-3.5 transition-opacity hover:border-primary ${
 				player.is_banned ? 'opacity-50 grayscale' : ''
 			}`}
 		>
+			{/* whole card opens the profile; the ⋯ menu sits above the overlay */}
+			<Link
+				to={`/players/${player.id}`}
+				aria-label={t('profile.openProfile')}
+				className="absolute inset-0 rounded-(--radius-lg)"
+			/>
 			{player.avatar_url ? (
 				<img
 					src={player.avatar_url}

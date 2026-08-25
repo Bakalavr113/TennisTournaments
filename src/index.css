@@ -20,7 +20,7 @@
 
 	/* chart series (CVD-validated pair per mode) */
 	--chart-win: #0f7b4f;
-	--chart-loss: #d0342c;
+	--chart-loss: #e0655c;
 
 	/* liquid glass */
 	--glass-bg: color-mix(in oklab, oklch(1 0 0) 62%, transparent);
@@ -51,7 +51,7 @@
 		--color-clay: oklch(0.62 0.1 35);
 
 		--chart-win: #279e63;
-		--chart-loss: #a83228;
+		--chart-loss: #c85a52;
 
 		--glass-bg: color-mix(in oklab, oklch(0.23 0.035 258) 62%, transparent);
 		--glass-bg-strong: color-mix(in oklab, oklch(0.23 0.035 258) 82%, transparent);

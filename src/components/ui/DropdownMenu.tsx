@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { DotsIcon } from './icons'
 
 export type DropdownItem = {
@@ -7,7 +8,10 @@ export type DropdownItem = {
 	danger?: boolean
 }
 
-/** Kebab (3-dots) actions menu. */
+/**
+ * Kebab (3-dots) actions menu. The panel is rendered in a portal with fixed positioning so it is
+ * never clipped or covered by neighbouring cards (glass cards create their own stacking contexts).
+ */
 export function DropdownMenu({
 	items,
 	ariaLabel = 'Дії',
@@ -19,12 +23,31 @@ export function DropdownMenu({
 	icon?: ReactNode
 }) {
 	const [open, setOpen] = useState(false)
-	const ref = useRef<HTMLDivElement>(null)
+	const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
+	const buttonRef = useRef<HTMLButtonElement>(null)
+	const panelRef = useRef<HTMLDivElement>(null)
+
+	// anchor the panel under the trigger's right edge
+	useLayoutEffect(() => {
+		if (!open || !buttonRef.current) return
+		const place = () => {
+			const r = buttonRef.current?.getBoundingClientRect()
+			if (r) setPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) })
+		}
+		place()
+		window.addEventListener('resize', place)
+		window.addEventListener('scroll', place, true)
+		return () => {
+			window.removeEventListener('resize', place)
+			window.removeEventListener('scroll', place, true)
+		}
+	}, [open])
 
 	useEffect(() => {
 		if (!open) return
 		const onDown = (e: MouseEvent) => {
-			if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+			const t = e.target as Node
+			if (!buttonRef.current?.contains(t) && !panelRef.current?.contains(t)) setOpen(false)
 		}
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') setOpen(false)
@@ -40,8 +63,9 @@ export function DropdownMenu({
 	if (items.length === 0) return null
 
 	return (
-		<div ref={ref} className="relative">
+		<>
 			<button
+				ref={buttonRef}
 				type="button"
 				aria-label={ariaLabel}
 				aria-expanded={open}
@@ -50,31 +74,40 @@ export function DropdownMenu({
 					e.stopPropagation()
 					setOpen((v) => !v)
 				}}
-				className="flex size-9 items-center justify-center rounded-(--radius-md) text-text-muted transition-colors hover:bg-surface-2 hover:text-text"
+				className="relative z-10 flex size-9 items-center justify-center rounded-(--radius-md) text-text-muted transition-colors hover:bg-surface-2 hover:text-text"
 			>
 				{icon ?? <DotsIcon size={18} />}
 			</button>
-			{open && (
-				<div className="glass-strong absolute right-0 top-10 z-30 flex min-w-44 flex-col rounded-(--radius-md) p-1 shadow-soft">
-					{items.map((item) => (
-						<button
-							key={item.label}
-							type="button"
-							onClick={(e) => {
-								e.preventDefault()
-								e.stopPropagation()
-								setOpen(false)
-								item.onClick()
-							}}
-							className={`rounded-(--radius-sm) px-3 py-2 text-left text-sm transition-colors hover:bg-surface-2 ${
-								item.danger ? 'text-danger' : 'text-text'
-							}`}
-						>
-							{item.label}
-						</button>
-					))}
-				</div>
-			)}
-		</div>
+			{open &&
+				pos &&
+				createPortal(
+					<div
+						ref={panelRef}
+						role="menu"
+						style={{ top: pos.top, right: pos.right }}
+						className="glass-strong fixed z-[100] flex min-w-44 flex-col rounded-(--radius-md) p-1 shadow-soft"
+					>
+						{items.map((item) => (
+							<button
+								key={item.label}
+								type="button"
+								role="menuitem"
+								onClick={(e) => {
+									e.preventDefault()
+									e.stopPropagation()
+									setOpen(false)
+									item.onClick()
+								}}
+								className={`rounded-(--radius-sm) px-3 py-2 text-left text-sm transition-colors hover:bg-surface-2 ${
+									item.danger ? 'text-danger' : 'text-text'
+								}`}
+							>
+								{item.label}
+							</button>
+						))}
+					</div>,
+					document.body,
+				)}
+		</>
 	)
 }

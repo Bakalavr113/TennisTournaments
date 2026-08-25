@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import {
 	Bar,
 	BarChart,
@@ -12,56 +12,18 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
-import { Card, Spinner } from '../../components/ui'
+import { Card, RangePicker, Spinner } from '../../components/ui'
+import { byLevel, byMonth, rivals, summarize } from '../../lib/analytics'
 import type { Profile } from '../../lib/auth'
-import { supabase } from '../../lib/supabase'
-
-const WIN = 'var(--chart-win)'
-const LOSS = 'var(--chart-loss)'
-const MONTH_LABELS = [
-	'Січ',
-	'Лют',
-	'Бер',
-	'Кві',
-	'Тра',
-	'Чер',
-	'Лип',
-	'Сер',
-	'Вер',
-	'Жов',
-	'Лис',
-	'Гру',
-]
-
-function useStats(userId: string) {
-	return useQuery({
-		queryKey: ['profile-stats', userId],
-		queryFn: async () => {
-			const [stats, awards, monthly, byLevel, recent] = await Promise.all([
-				supabase.from('user_stats').select('*').eq('user_id', userId).maybeSingle(),
-				supabase.from('user_awards').select('*').eq('user_id', userId).maybeSingle(),
-				supabase.from('user_stats_monthly').select('*').eq('user_id', userId).order('month'),
-				supabase.from('user_stats_by_level').select('*').eq('user_id', userId),
-				supabase
-					.from('user_recent_matches')
-					.select('*')
-					.eq('user_id', userId)
-					.order('created_at', { ascending: false })
-					.limit(10),
-			])
-			const firstError =
-				stats.error ?? awards.error ?? monthly.error ?? byLevel.error ?? recent.error
-			if (firstError) throw firstError
-			return {
-				stats: stats.data,
-				awards: awards.data,
-				monthly: monthly.data ?? [],
-				byLevel: byLevel.data ?? [],
-				recent: recent.data ?? [],
-			}
-		},
-	})
-}
+import {
+	fmtDate,
+	LOSS,
+	MONTH_LABELS,
+	placeIcon,
+	useProfileData,
+	useRangeFilter,
+	WIN,
+} from './useProfileData'
 
 function StatTile({ label, value, accent }: { label: string; value: string; accent?: string }) {
 	return (
@@ -74,17 +36,19 @@ function StatTile({ label, value, accent }: { label: string; value: string; acce
 	)
 }
 
-/** Trophy shelf: awards displayed on shelves, biggest first. */
+/** Trophy shelf (all-time). Clicking opens the awards page with the list of tournaments. */
 function TrophyShelf({
 	gold,
 	silver,
 	bronze,
 	prizes,
+	to,
 }: {
 	gold: number
 	silver: number
 	bronze: number
 	prizes: number
+	to: string
 }) {
 	const { t } = useTranslation()
 	const shelves = [
@@ -94,46 +58,53 @@ function TrophyShelf({
 		{ icon: '🎖️', label: t('profile.prizePlaces'), count: prizes },
 	]
 	return (
-		<Card className="flex h-full flex-col gap-1 p-5">
-			<h3 className="text-sm font-semibold">{t('profile.awards')}</h3>
-			<div className="flex flex-1 flex-col justify-around gap-2 py-2">
-				{shelves.map((shelf) => (
-					<div key={shelf.label} className="flex flex-col">
-						<div className="flex min-h-12 items-end justify-center gap-1 pb-1">
-							{shelf.count > 0 ? (
-								<>
-									{Array.from({ length: Math.min(shelf.count, 4) }, (_, i) => (
-										<span
-											// biome-ignore lint/suspicious/noArrayIndexKey: identical decorative items
-											key={i}
-											className="text-3xl drop-shadow-sm"
-											aria-hidden
-										>
-											{shelf.icon}
-										</span>
-									))}
-									{shelf.count > 4 && (
-										<span className="pb-1 text-sm font-bold text-text-muted">
-											+{shelf.count - 4}
-										</span>
-									)}
-								</>
-							) : (
-								<span className="text-3xl opacity-20 grayscale" aria-hidden>
-									{shelf.icon}
-								</span>
-							)}
+		<Link
+			to={to}
+			className="block h-full rounded-(--radius-lg) outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+		>
+			<Card className="flex h-full flex-col gap-1 p-5 transition-colors hover:border-primary">
+				<div className="flex items-center justify-between">
+					<h3 className="text-sm font-semibold">{t('profile.awards')}</h3>
+					<span className="text-xs text-primary">{t('profile.more')} →</span>
+				</div>
+				<div className="flex flex-1 flex-col justify-around gap-2 py-2">
+					{shelves.map((shelf) => (
+						<div key={shelf.label} className="flex flex-col">
+							<div className="flex min-h-12 items-end justify-center gap-1 pb-1">
+								{shelf.count > 0 ? (
+									<>
+										{Array.from({ length: Math.min(shelf.count, 4) }, (_, i) => (
+											<span
+												// biome-ignore lint/suspicious/noArrayIndexKey: identical decorative items
+												key={i}
+												className="text-3xl drop-shadow-sm"
+												aria-hidden
+											>
+												{shelf.icon}
+											</span>
+										))}
+										{shelf.count > 4 && (
+											<span className="pb-1 text-sm font-bold text-text-muted">
+												+{shelf.count - 4}
+											</span>
+										)}
+									</>
+								) : (
+									<span className="text-3xl opacity-20 grayscale" aria-hidden>
+										{shelf.icon}
+									</span>
+								)}
+							</div>
+							<div className="h-2 rounded-full bg-gradient-to-b from-border to-surface-2 shadow-sm" />
+							<div className="mt-1.5 flex items-center justify-between px-1 text-xs">
+								<span className="text-text-muted">{shelf.label}</span>
+								<span className="font-semibold text-text">{shelf.count}</span>
+							</div>
 						</div>
-						{/* shelf plank */}
-						<div className="h-2 rounded-full bg-gradient-to-b from-border to-surface-2 shadow-sm" />
-						<div className="mt-1.5 flex items-center justify-between px-1 text-xs">
-							<span className="text-text-muted">{shelf.label}</span>
-							<span className="font-semibold text-text">{shelf.count}</span>
-						</div>
-					</div>
-				))}
-			</div>
-		</Card>
+					))}
+				</div>
+			</Card>
+		</Link>
 	)
 }
 
@@ -153,6 +124,19 @@ function ChartLegend() {
 	)
 }
 
+function CardTitle({ title, to, all }: { title: string; to?: string; all?: string }) {
+	return (
+		<div className="flex items-center justify-between">
+			<span className="text-sm font-medium">{title}</span>
+			{to && (
+				<Link to={to} className="text-xs text-primary hover:underline">
+					{all} →
+				</Link>
+			)}
+		</div>
+	)
+}
+
 const tooltipStyle = {
 	background: 'var(--color-surface)',
 	border: '1px solid var(--color-border)',
@@ -160,12 +144,12 @@ const tooltipStyle = {
 	color: 'var(--color-text)',
 	fontSize: 12,
 }
-
 const axisTick = { fill: 'var(--color-text-muted)', fontSize: 12 }
 
-export function StatsTab({ profile }: { profile: Profile }) {
+export function StatsTab({ profile, basePath }: { profile: Profile; basePath: string }) {
 	const { t } = useTranslation()
-	const { data, isLoading } = useStats(profile.id)
+	const { data, isLoading } = useProfileData(profile.id)
+	const { rangeKey, custom, setRange, matches, history } = useRangeFilter(data)
 
 	if (isLoading) {
 		return (
@@ -175,204 +159,289 @@ export function StatsTab({ profile }: { profile: Profile }) {
 		)
 	}
 
-	const matches = data?.stats?.matches_played ?? 0
-	const hasMatches = matches > 0
-	const wins = data?.stats?.wins ?? 0
-	const losses = data?.stats?.losses ?? 0
-	const winRate = matches ? Math.round((wins / matches) * 100) : 0
+	const s = summarize(matches)
 	const awards = data?.awards
-
-	const monthlyData = (data?.monthly ?? []).map((m) => {
-		const date = m.month ? new Date(m.month) : null
-		return {
-			name: date ? `${MONTH_LABELS[date.getMonth()]} ${String(date.getFullYear()).slice(2)}` : '',
-			wins: m.wins ?? 0,
-			losses: (m.matches ?? 0) - (m.wins ?? 0),
-		}
-	})
-
-	const levelData = [1, 2, 3, 4, 5, 6, 7].map((level) => {
-		const row = (data?.byLevel ?? []).find((r) => r.opponent_level === level)
-		return { name: String(level), wins: row?.wins ?? 0, losses: row?.losses ?? 0 }
-	})
-
+	const hasMatches = s.matches > 0
+	const hasAny = (data?.matches.length ?? 0) > 0
+	const recent = matches.slice(0, 10)
 	const pieData = [
-		{ name: t('profile.wins'), value: wins, color: WIN },
-		{ name: t('profile.losses'), value: losses, color: LOSS },
+		{ name: t('profile.wins'), value: s.wins, color: WIN },
+		{ name: t('profile.losses'), value: s.losses, color: LOSS },
+	]
+	const streak =
+		s.currentStreak > 0
+			? t('profile.streakWins', { n: s.currentStreak })
+			: s.currentStreak < 0
+				? t('profile.streakLosses', { n: -s.currentStreak })
+				: '—'
+	const details: [string, string][] = [
+		[t('profile.tournaments'), String(s.tournaments)],
+		[t('profile.setRate'), `${s.setRate}% · ${s.setsWon}–${s.setsLost}`],
+		[t('profile.gameRate'), `${s.gameRate}% · ${s.gamesWon}–${s.gamesLost}`],
+		[t('profile.tiebreaks'), `${s.tiebreaksWon}–${s.tiebreaksLost}`],
+		[t('profile.deciders'), `${s.decidersWon}–${s.decidersLost}`],
+		[t('profile.comebacks'), String(s.comebacks)],
+		[t('profile.straightSets'), String(s.straightSetWins)],
+		[
+			t('profile.singlesDoubles'),
+			`${s.singles.wins}–${s.singles.losses} / ${s.doubles.wins}–${s.doubles.losses}`,
+		],
 	]
 
 	return (
-		<div className="grid gap-4 xl:grid-cols-[1fr_280px]">
-			{/* left: stats + charts */}
-			<div className="flex min-w-0 flex-col gap-4">
-				{/* stat modules */}
-				<div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-					<StatTile label={t('profile.matchesPlayed')} value={String(matches)} />
-					<StatTile label={t('profile.wins')} value={String(wins)} accent={WIN} />
-					<StatTile label={t('profile.losses')} value={String(losses)} accent={LOSS} />
-					<StatTile label={t('profile.winRate')} value={hasMatches ? `${winRate}%` : '—'} />
-				</div>
-
-				{!hasMatches && (
-					<Card className="flex flex-col items-center gap-2 p-8 text-center">
-						<span className="text-3xl" aria-hidden>
-							🎾
-						</span>
-						<span className="text-sm font-medium text-text">{t('profile.noMatchesTitle')}</span>
-						<span className="text-sm text-text-muted">{t('profile.noMatchesHint')}</span>
-					</Card>
-				)}
-
-				{hasMatches && (
-					<>
-						{/* form guide */}
-						{data && data.recent.length > 0 && (
-							<Card className="flex flex-col gap-3">
-								<span className="text-sm font-medium">{t('profile.formGuide')}</span>
-								<div className="flex flex-wrap gap-1.5">
-									{data.recent.map((m) => (
-										<span
-											key={m.match_id}
-											title={`${m.opponent_first_name ?? ''} ${m.opponent_last_name ?? ''} · ${m.score ?? ''}`}
-											className="flex size-8 items-center justify-center rounded-full text-xs font-bold text-white"
-											style={{ background: m.won ? WIN : LOSS }}
-										>
-											{m.won ? 'В' : 'П'}
-										</span>
-									))}
-								</div>
-							</Card>
-						)}
-
-						<div className="grid gap-4 lg:grid-cols-2">
-							{/* W/L donut */}
-							<Card className="flex flex-col gap-3">
-								<span className="text-sm font-medium">{t('profile.wlBalance')}</span>
-								<div className="relative h-56">
-									<ResponsiveContainer width="100%" height="100%">
-										<PieChart>
-											<Pie
-												data={pieData}
-												dataKey="value"
-												innerRadius="62%"
-												outerRadius="85%"
-												paddingAngle={2}
-												stroke="var(--color-surface)"
-												strokeWidth={2}
-											>
-												{pieData.map((entry) => (
-													<Cell key={entry.name} fill={entry.color} />
-												))}
-											</Pie>
-											<Tooltip contentStyle={tooltipStyle} />
-										</PieChart>
-									</ResponsiveContainer>
-									<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-										<span className="text-2xl font-bold text-text">{winRate}%</span>
-										<span className="text-xs text-text-muted">{t('profile.winRate')}</span>
-									</div>
-								</div>
-								<ChartLegend />
-							</Card>
-
-							{/* by opponent level */}
-							<Card className="flex flex-col gap-3">
-								<span className="text-sm font-medium">{t('profile.byLevel')}</span>
-								<div className="h-56">
-									<ResponsiveContainer width="100%" height="100%">
-										<BarChart data={levelData} barGap={2}>
-											<CartesianGrid
-												vertical={false}
-												stroke="var(--color-border)"
-												strokeOpacity={0.5}
-											/>
-											<XAxis dataKey="name" tickLine={false} axisLine={false} tick={axisTick} />
-											<YAxis
-												allowDecimals={false}
-												width={28}
-												tickLine={false}
-												axisLine={false}
-												tick={axisTick}
-											/>
-											<Tooltip
-												cursor={{ fill: 'var(--color-surface-2)' }}
-												contentStyle={tooltipStyle}
-											/>
-											<Bar
-												dataKey="wins"
-												name={t('profile.wins')}
-												fill={WIN}
-												radius={[4, 4, 0, 0]}
-											/>
-											<Bar
-												dataKey="losses"
-												name={t('profile.losses')}
-												fill={LOSS}
-												radius={[4, 4, 0, 0]}
-											/>
-										</BarChart>
-									</ResponsiveContainer>
-								</div>
-								<ChartLegend />
-							</Card>
-						</div>
-
-						{/* monthly trend */}
-						<Card className="flex flex-col gap-3">
-							<span className="text-sm font-medium">{t('profile.monthly')}</span>
-							<div className="h-64">
-								<ResponsiveContainer width="100%" height="100%">
-									<BarChart data={monthlyData}>
-										<CartesianGrid
-											vertical={false}
-											stroke="var(--color-border)"
-											strokeOpacity={0.5}
-										/>
-										<XAxis dataKey="name" tickLine={false} axisLine={false} tick={axisTick} />
-										<YAxis
-											allowDecimals={false}
-											width={28}
-											tickLine={false}
-											axisLine={false}
-											tick={axisTick}
-										/>
-										<Tooltip
-											cursor={{ fill: 'var(--color-surface-2)' }}
-											contentStyle={tooltipStyle}
-										/>
-										<Bar
-											dataKey="wins"
-											name={t('profile.wins')}
-											stackId="m"
-											fill={WIN}
-											stroke="var(--color-surface)"
-											strokeWidth={2}
-										/>
-										<Bar
-											dataKey="losses"
-											name={t('profile.losses')}
-											stackId="m"
-											fill={LOSS}
-											stroke="var(--color-surface)"
-											strokeWidth={2}
-											radius={[4, 4, 0, 0]}
-										/>
-									</BarChart>
-								</ResponsiveContainer>
-							</div>
-							<ChartLegend />
-						</Card>
-					</>
-				)}
+		<div className="flex flex-col gap-4">
+			{/* title row with the period picker at the right */}
+			<div className="flex items-center justify-between gap-3">
+				<h3 className="text-base font-semibold">{t('profile.stats')}</h3>
+				<RangePicker value={rangeKey} custom={custom} onChange={setRange} />
 			</div>
 
-			{/* right: trophy shelf */}
-			<TrophyShelf
-				gold={awards?.gold ?? 0}
-				silver={awards?.silver ?? 0}
-				bronze={awards?.bronze ?? 0}
-				prizes={awards?.other_prizes ?? 0}
-			/>
+			<div className="grid gap-4 xl:grid-cols-[1fr_260px]">
+				<div className="flex min-w-0 flex-col gap-4">
+					<div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+						<StatTile label={t('profile.matchesPlayed')} value={String(s.matches)} />
+						<StatTile label={t('profile.wins')} value={String(s.wins)} accent={WIN} />
+						<StatTile label={t('profile.losses')} value={String(s.losses)} accent={LOSS} />
+						<StatTile label={t('profile.winRate')} value={hasMatches ? `${s.winRate}%` : '—'} />
+					</div>
+
+					{!hasMatches && (
+						<Card className="flex flex-col items-center gap-2 p-8 text-center">
+							<span className="text-3xl" aria-hidden>
+								🎾
+							</span>
+							<span className="text-sm font-medium text-text">
+								{hasAny ? t('profile.noMatchesInRange') : t('profile.noMatchesTitle')}
+							</span>
+							{!hasAny && (
+								<span className="text-sm text-text-muted">{t('profile.noMatchesHint')}</span>
+							)}
+						</Card>
+					)}
+
+					{hasMatches && (
+						<>
+							<div className="grid gap-4 lg:grid-cols-[1fr_240px]">
+								{/* form + streaks + details */}
+								<Card className="flex flex-col gap-4">
+									<CardTitle
+										title={t('profile.form')}
+										to={`${basePath}/matches`}
+										all={t('profile.all')}
+									/>
+									<div className="flex flex-wrap items-center gap-1.5">
+										{recent.map((m) => (
+											<span
+												key={m.match_id}
+												title={`${m.opponent_first_name ?? ''} ${m.opponent_last_name ?? ''} · ${m.score ?? ''} · ${m.tournament_title ?? ''}`}
+												className="flex size-8 items-center justify-center rounded-full text-xs font-bold text-white"
+												style={{ background: m.won ? WIN : LOSS }}
+											>
+												{m.won ? 'В' : 'П'}
+											</span>
+										))}
+										<span className="ml-2 text-xs text-text-muted">
+											{t('profile.streak')}: <b className="text-text">{streak}</b> ·{' '}
+											{t('profile.bestStreak')}: <b className="text-text">{s.bestWinStreak}</b>
+										</span>
+									</div>
+									<dl className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3 text-sm sm:grid-cols-4">
+										{details.map(([k, v]) => (
+											<div key={k} className="flex flex-col">
+												<dt className="text-xs text-text-muted">{k}</dt>
+												<dd className="font-medium">{v}</dd>
+											</div>
+										))}
+									</dl>
+								</Card>
+
+								{/* W/L donut */}
+								<Card className="flex flex-col gap-2">
+									<span className="text-sm font-medium">{t('profile.wlBalance')}</span>
+									<div className="relative h-40">
+										<ResponsiveContainer width="100%" height="100%">
+											<PieChart>
+												<Pie
+													data={pieData}
+													dataKey="value"
+													innerRadius="64%"
+													outerRadius="88%"
+													paddingAngle={2}
+													stroke="var(--color-surface)"
+													strokeWidth={2}
+												>
+													{pieData.map((entry) => (
+														<Cell key={entry.name} fill={entry.color} />
+													))}
+												</Pie>
+												<Tooltip contentStyle={tooltipStyle} />
+											</PieChart>
+										</ResponsiveContainer>
+										<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+											<span className="text-xl font-bold text-text">{s.winRate}%</span>
+										</div>
+									</div>
+									<ChartLegend />
+								</Card>
+							</div>
+
+							<div className="grid gap-4 lg:grid-cols-2">
+								<Card className="flex flex-col gap-3">
+									<span className="text-sm font-medium">{t('profile.byLevel')}</span>
+									<div className="h-48">
+										<ResponsiveContainer width="100%" height="100%">
+											<BarChart data={byLevel(matches)} barGap={2}>
+												<CartesianGrid
+													vertical={false}
+													stroke="var(--color-border)"
+													strokeOpacity={0.5}
+												/>
+												<XAxis dataKey="name" tickLine={false} axisLine={false} tick={axisTick} />
+												<YAxis
+													allowDecimals={false}
+													width={28}
+													tickLine={false}
+													axisLine={false}
+													tick={axisTick}
+												/>
+												<Tooltip
+													cursor={{ fill: 'var(--color-surface-2)' }}
+													contentStyle={tooltipStyle}
+												/>
+												<Bar
+													dataKey="wins"
+													name={t('profile.wins')}
+													fill={WIN}
+													radius={[4, 4, 0, 0]}
+												/>
+												<Bar
+													dataKey="losses"
+													name={t('profile.losses')}
+													fill={LOSS}
+													radius={[4, 4, 0, 0]}
+												/>
+											</BarChart>
+										</ResponsiveContainer>
+									</div>
+									<ChartLegend />
+								</Card>
+								<Card className="flex flex-col gap-3">
+									<span className="text-sm font-medium">{t('profile.monthly')}</span>
+									<div className="h-48">
+										<ResponsiveContainer width="100%" height="100%">
+											<BarChart data={byMonth(matches, MONTH_LABELS)}>
+												<CartesianGrid
+													vertical={false}
+													stroke="var(--color-border)"
+													strokeOpacity={0.5}
+												/>
+												<XAxis dataKey="name" tickLine={false} axisLine={false} tick={axisTick} />
+												<YAxis
+													allowDecimals={false}
+													width={28}
+													tickLine={false}
+													axisLine={false}
+													tick={axisTick}
+												/>
+												<Tooltip
+													cursor={{ fill: 'var(--color-surface-2)' }}
+													contentStyle={tooltipStyle}
+												/>
+												<Bar
+													dataKey="wins"
+													name={t('profile.wins')}
+													stackId="m"
+													fill={WIN}
+													stroke="var(--color-surface)"
+													strokeWidth={2}
+												/>
+												<Bar
+													dataKey="losses"
+													name={t('profile.losses')}
+													stackId="m"
+													fill={LOSS}
+													stroke="var(--color-surface)"
+													strokeWidth={2}
+													radius={[4, 4, 0, 0]}
+												/>
+											</BarChart>
+										</ResponsiveContainer>
+									</div>
+									<ChartLegend />
+								</Card>
+							</div>
+
+							<div className="grid gap-4 lg:grid-cols-2">
+								<Card className="flex flex-col gap-2">
+									<CardTitle
+										title={t('profile.rivals')}
+										to={`${basePath}/rivals`}
+										all={t('profile.all')}
+									/>
+									<ul className="flex flex-col divide-y divide-border">
+										{rivals(matches, 5).map((r) => (
+											<li key={r.opponent_id} className="flex items-center gap-3 py-2 text-sm">
+												<Link
+													to={`/players/${r.opponent_id}`}
+													className="min-w-0 flex-1 truncate hover:underline"
+												>
+													{r.name}
+												</Link>
+												<span className="font-mono text-sm">
+													<b style={{ color: WIN }}>{r.wins}</b>–
+													<b style={{ color: LOSS }}>{r.losses}</b>
+												</span>
+											</li>
+										))}
+									</ul>
+								</Card>
+								<Card className="flex flex-col gap-2">
+									<CardTitle
+										title={t('profile.history')}
+										to={`${basePath}/awards`}
+										all={t('profile.all')}
+									/>
+									{history.length === 0 ? (
+										<span className="text-sm text-text-muted">
+											{t('profile.noTournamentsInRange')}
+										</span>
+									) : (
+										<ul className="flex flex-col divide-y divide-border">
+											{history.slice(0, 5).map((h) => (
+												<li key={h.tournament_id} className="flex items-center gap-3 py-2 text-sm">
+													<span className="w-6 text-center" aria-hidden>
+														{placeIcon(h.final_place, h.tournaments?.prize_places ?? 3) ?? '·'}
+													</span>
+													<Link
+														to={`/tournaments/${h.tournament_id}`}
+														className="min-w-0 flex-1 truncate hover:underline"
+													>
+														{h.tournaments?.title}
+													</Link>
+													<span className="hidden text-xs text-text-muted sm:inline">
+														{fmtDate(h.tournaments?.starts_at)}
+													</span>
+													<span className="shrink-0 font-medium">
+														{h.final_place ? t('profile.place', { n: h.final_place }) : '—'}
+													</span>
+												</li>
+											))}
+										</ul>
+									)}
+								</Card>
+							</div>
+						</>
+					)}
+				</div>
+
+				<TrophyShelf
+					gold={awards?.gold ?? 0}
+					silver={awards?.silver ?? 0}
+					bronze={awards?.bronze ?? 0}
+					prizes={awards?.other_prizes ?? 0}
+					to={`${basePath}/awards`}
+				/>
+			</div>
 		</div>
 	)
 }

@@ -435,6 +435,10 @@ export type Database = {
 					tournament_title: string | null
 					user_id: string | null
 					won: boolean | null
+					opponent_level: number | null
+					tournament_id: string | null
+					discipline: Database['public']['Enums']['discipline_type'] | null
+					stage: Database['public']['Enums']['match_stage'] | null
 				}
 				Relationships: []
 			}
