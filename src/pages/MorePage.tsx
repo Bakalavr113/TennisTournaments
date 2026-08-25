@@ -34,7 +34,6 @@ export function MorePage() {
 
 	const account: Row[] = session
 		? [
-				{ to: '/me', label: t('nav.profile'), icon: UserIcon },
 				{ to: '/settings', label: t('nav.settings'), icon: SettingsIcon },
 				...(profile?.role === 'admin'
 					? [{ to: '/admin', label: t('nav.admin'), icon: SettingsIcon }]

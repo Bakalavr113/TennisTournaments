@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Card, Input } from '../components/ui'
+import { BackLink, Button, Card, Input } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 
@@ -33,6 +33,7 @@ export function ContactPage() {
 	if (send.isSuccess) {
 		return (
 			<section className="mx-auto flex w-full max-w-xl flex-col gap-5">
+				<BackLink to="/more" className="lg:hidden" />
 				<h2 className="text-xl font-semibold">{t('contact.title')}</h2>
 				<Card className="flex flex-col items-center gap-2 p-8 text-center">
 					<span className="text-3xl" aria-hidden>

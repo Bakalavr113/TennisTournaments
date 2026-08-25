@@ -14,7 +14,7 @@ export function Tooltip({ text, children }: { text: string; children?: ReactNode
 			</span>
 			<span
 				role="tooltip"
-				className="glass-strong pointer-events-none absolute bottom-full left-1/2 z-40 mb-2 w-60 -translate-x-1/2 rounded-(--radius-md) px-3 py-2 text-left text-xs font-normal text-text opacity-0 shadow-soft transition-opacity group-hover/tip:opacity-100 group-focus-within/tip:opacity-100"
+				className="glass-strong pointer-events-none absolute bottom-full left-0 z-40 mb-2 w-56 max-w-[70vw] sm:left-1/2 sm:w-60 sm:-translate-x-1/2 rounded-(--radius-md) px-3 py-2 text-left text-xs font-normal text-text opacity-0 shadow-soft transition-opacity group-hover/tip:opacity-100 group-focus-within/tip:opacity-100"
 			>
 				{text}
 			</span>

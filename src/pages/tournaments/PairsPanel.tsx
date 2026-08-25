@@ -182,10 +182,13 @@ export function PairsPanel({
 												<Tooltip text={t('pairs.conflict', { sum: pair.sum, min: pairLevelMin })} />
 											)}
 										</span>
-										<span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+										<span className="flex min-w-0 flex-1 flex-col divide-y divide-border sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1 sm:divide-y-0">
 											{pair.members.map((m, i) => (
-												<span key={m.user_id} className="flex items-center gap-1.5">
-													{i > 0 && <span className="text-text-muted">/</span>}
+												<span
+													key={m.user_id}
+													className="flex min-w-0 items-center gap-1.5 py-1 sm:py-0"
+												>
+													{i > 0 && <span className="hidden text-text-muted sm:inline">/</span>}
 													{names[m.user_id]?.avatar ? (
 														<img
 															src={names[m.user_id]?.avatar ?? ''}
@@ -197,7 +200,9 @@ export function PairsPanel({
 															<UserIcon size={12} />
 														</span>
 													)}
-													<span className="font-medium">{names[m.user_id]?.name ?? '—'}</span>
+													<span className="truncate font-medium">
+														{names[m.user_id]?.name ?? '—'}
+													</span>
 												</span>
 											))}
 											{pair.members.length < 2 && (

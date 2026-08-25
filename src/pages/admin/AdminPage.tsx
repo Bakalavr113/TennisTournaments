@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../components/ui'
+import { BackLink, Button } from '../../components/ui'
 import { CreateTournamentForm } from './CreateTournamentForm'
 import { MessagesTab } from './MessagesTab'
 
@@ -10,6 +10,7 @@ export function AdminPage() {
 
 	return (
 		<section className="flex flex-col gap-6">
+			<BackLink to="/more" className="lg:hidden" />
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<h2 className="text-xl font-semibold">{t('nav.admin')}</h2>
 				{!creating && (

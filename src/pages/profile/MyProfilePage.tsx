@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { SettingsIcon } from '../../components/ui'
+import { BackLink, SettingsIcon } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { ProfileHeader } from './ProfileHeader'
 import { StatsTab } from './StatsTab'
@@ -13,6 +13,7 @@ export function MyProfilePage() {
 
 	return (
 		<section className="flex flex-col gap-5">
+			<BackLink to="/more" className="lg:hidden" />
 			<ProfileHeader
 				profile={profile}
 				actions={

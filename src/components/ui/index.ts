@@ -1,4 +1,5 @@
 export * from './AvatarUpload'
+export { BackLink } from './BackLink'
 export * from './Badge'
 export * from './Button'
 export * from './Card'

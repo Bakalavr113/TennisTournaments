@@ -135,28 +135,40 @@ export function GroupsView({
 											<Row
 												type={clickable ? 'button' : undefined}
 												onClick={clickable ? () => onMatchClick?.(m) : undefined}
-												className={`flex w-full items-center gap-3 rounded-(--radius-md) px-3 py-2 text-left text-sm ${
+												className={`flex w-full items-center gap-3 rounded-(--radius-md) border border-border/60 px-3 py-2 text-left text-sm ${
 													clickable ? 'hover:bg-surface-2' : ''
 												}`}
 											>
-												<span className="w-14 shrink-0 text-[11px] font-medium uppercase tracking-wider text-text-muted">
-													{t('groups.matchNo', { n: index + 1 })}
-												</span>
-												<span className="min-w-0 flex-1 truncate">
-													<span className={m.winner_id === m.player1_id ? 'font-semibold' : ''}>
-														{names[m.player1_id ?? '']?.name ?? '—'}
-													</span>
-													<span className="text-text-muted"> — </span>
-													<span className={m.winner_id === m.player2_id ? 'font-semibold' : ''}>
-														{names[m.player2_id ?? '']?.name ?? '—'}
-													</span>
-												</span>
-												<span className="shrink-0 rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] text-text-muted">
-													{m.score ??
-														[m.court ? t('groups.court', { n: m.court }) : '', time(m.scheduled_at)]
+												<div className="flex min-w-0 flex-1 flex-col gap-1">
+													<span className="text-[11px] font-medium uppercase tracking-wider text-text-muted">
+														{[
+															t('groups.matchNo', { n: index + 1 }),
+															m.court ? t('groups.court', { n: m.court }) : '',
+															time(m.scheduled_at),
+														]
 															.filter(Boolean)
 															.join(' · ')}
-												</span>
+													</span>
+													<span
+														className={`truncate ${m.winner_id === m.player1_id ? 'font-semibold' : m.winner_id ? 'text-text-muted' : ''}`}
+													>
+														{names[m.player1_id ?? '']?.name ?? '—'}
+													</span>
+													<span
+														className={`truncate ${m.winner_id === m.player2_id ? 'font-semibold' : m.winner_id ? 'text-text-muted' : ''}`}
+													>
+														{names[m.player2_id ?? '']?.name ?? '—'}
+													</span>
+												</div>
+												{m.score ? (
+													<span className="shrink-0 rounded-(--radius-sm) bg-surface-2 px-2.5 py-1 font-mono text-sm tabular-nums">
+														{m.score}
+													</span>
+												) : clickable ? (
+													<span className="shrink-0 text-xs text-primary">
+														{t('groups.enterResult')}
+													</span>
+												) : null}
 											</Row>
 										</li>
 									)

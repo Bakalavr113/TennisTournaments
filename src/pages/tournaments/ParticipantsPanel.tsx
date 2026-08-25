@@ -111,19 +111,21 @@ export function ParticipantsPanel({
 			>
 				<span className="w-6 text-right text-xs tabular-nums text-text-muted">{index + 1}.</span>
 				<Avatar url={info?.avatar} />
-				<span className="truncate font-medium">{info?.name ?? '—'}</span>
-				{player.final_place !== null && (
-					<Badge tone={player.final_place <= 3 ? 'gold' : 'neutral'}>
-						{t('bracket.place', { n: player.final_place })}
-					</Badge>
-				)}
-				{player.group_no !== null && player.group_no > 0 && (
-					<Badge tone="neutral">{t('groups.group', { n: player.group_no })}</Badge>
-				)}
-				{player.group_no === 0 && <Badge tone="accent">{t('bracket.bye')}</Badge>}
-				{player.seed !== null && !canSeed && <Badge tone="accent">⭐ {player.seed}</Badge>}
-				{player.user_id === myId && <Badge tone="primary">{t('tournament.you')}</Badge>}
-				<span className="ml-auto flex items-center gap-2">
+				<span className="min-w-0 flex-1 truncate font-medium">{info?.name ?? '—'}</span>
+				<span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+					{player.final_place !== null && (
+						<Badge tone={player.final_place <= 3 ? 'gold' : 'neutral'}>
+							{t('bracket.place', { n: player.final_place })}
+						</Badge>
+					)}
+					{player.group_no !== null && player.group_no > 0 && (
+						<Badge tone="neutral">{t('groups.group', { n: player.group_no })}</Badge>
+					)}
+					{player.group_no === 0 && <Badge tone="accent">{t('bracket.bye')}</Badge>}
+					{player.seed !== null && !canSeed && <Badge tone="accent">⭐ {player.seed}</Badge>}
+					{player.user_id === myId && <Badge tone="primary">{t('tournament.you')}</Badge>}
+				</span>
+				<span className="flex shrink-0 items-center gap-2">
 					{canSeed && !inReserve && (
 						<span className="w-28">
 							<Select<string>

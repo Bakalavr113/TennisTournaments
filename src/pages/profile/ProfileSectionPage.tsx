@@ -160,7 +160,47 @@ export function ProfileSectionPage() {
 			{sec === 'awards' && <AwardsSection history={data?.history ?? []} />}
 
 			{sec === 'matches' && (
-				<Card className="overflow-x-auto p-0">
+				<ul className="flex flex-col gap-2 sm:hidden">
+					{filter.matches.map((m) => (
+						<li key={m.match_id}>
+							<Card className="flex items-center gap-3 p-3">
+								<span
+									className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+									style={{ background: m.won ? WIN : LOSS }}
+								>
+									{m.won ? 'В' : 'П'}
+								</span>
+								<div className="flex min-w-0 flex-1 flex-col">
+									{m.opponent_id ? (
+										<Link
+											to={`/players/${m.opponent_id}`}
+											className="truncate text-sm font-medium hover:underline"
+										>
+											{m.opponent_first_name} {m.opponent_last_name}
+										</Link>
+									) : (
+										<span className="text-sm">—</span>
+									)}
+									<Link
+										to={`/tournaments/${m.tournament_id}`}
+										className="truncate text-xs text-text-muted hover:underline"
+									>
+										{m.tournament_title} · {fmtDate(m.created_at)}
+									</Link>
+								</div>
+								<span className="shrink-0 font-mono text-sm">{m.score ?? 'w/o'}</span>
+							</Card>
+						</li>
+					))}
+					{filter.matches.length === 0 && (
+						<li className="py-6 text-center text-sm text-text-muted">
+							{t('profile.noMatchesInRange')}
+						</li>
+					)}
+				</ul>
+			)}
+			{sec === 'matches' && (
+				<Card className="hidden min-w-0 overflow-x-auto p-0 sm:block">
 					<table className="w-full text-sm">
 						<thead className="text-left text-xs text-text-muted">
 							<tr>
