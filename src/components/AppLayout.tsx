@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../lib/auth'
 import { Spinner } from './ui'
 import {
@@ -124,8 +123,16 @@ export function AppLayout() {
 	const utilities = utilityItems.filter((item) =>
 		itemVisible(item, !!session, profile?.role === 'admin'),
 	)
-	const mobileItems = groups.flatMap((g) => g.items).filter((item) => item.to !== '/admin')
-	const [moreOpen, setMoreOpen] = useState(false)
+	const mobileItems = groups
+		.flatMap((g) => g.items)
+		.filter((item) => !['/admin', '/me'].includes(item.to))
+	const { pathname } = useLocation()
+	const moreActive =
+		(['/more', '/me', '/settings', '/admin', '/faq', '/contact', '/players/'].some((p) =>
+			pathname.startsWith(p),
+		) &&
+			!pathname.startsWith('/players')) ||
+		pathname.startsWith('/players/')
 
 	// Hold rendering until we know whether onboarding is finished — otherwise the app
 	// flashes for a moment before redirecting a fresh account to /onboarding.
@@ -233,98 +240,18 @@ export function AppLayout() {
 						<TabIcon key={item.to} to={item.to} label={t(item.key)} icon={item.icon} />
 					))}
 					{!session && <TabIcon to="/login" label={t('nav.login')} icon={UserIcon} />}
-					<button
-						type="button"
+					<Link
+						to="/more"
 						aria-label={t('nav.more')}
-						aria-expanded={moreOpen}
-						onClick={() => setMoreOpen(true)}
-						className="flex size-12 items-center justify-center rounded-full text-text-muted transition-colors hover:text-text"
+						title={t('nav.more')}
+						className={`flex size-12 items-center justify-center rounded-full transition-[background-color,box-shadow,color] duration-200 ${
+							moreActive ? 'bg-surface text-primary shadow-sm' : 'text-text-muted hover:text-text'
+						}`}
 					>
 						<DotsIcon size={22} />
-					</button>
+					</Link>
 				</div>
 			</nav>
-
-			{/* «Ще» sheet: utilities that do not deserve a tab */}
-			{moreOpen && (
-				<div
-					className="fixed inset-0 z-40 flex items-end justify-center lg:hidden"
-					role="dialog"
-					aria-modal="true"
-				>
-					<button
-						type="button"
-						aria-label={t('settings.cancel')}
-						onClick={() => setMoreOpen(false)}
-						className="absolute inset-0 bg-black/40"
-					/>
-					<div className="glass-strong relative mb-[max(env(safe-area-inset-bottom),0.75rem)] w-[calc(100%-2rem)] max-w-sm rounded-(--radius-lg) p-2 shadow-soft">
-						{session && (
-							<div className="flex items-center gap-3 px-3 py-2.5">
-								{profile?.avatar_url ? (
-									<img
-										src={profile.avatar_url}
-										alt=""
-										className="size-10 rounded-full object-cover"
-									/>
-								) : (
-									<span className="flex size-10 items-center justify-center rounded-full bg-surface-2 text-text-muted">
-										<UserIcon size={18} />
-									</span>
-								)}
-								<span className="truncate text-sm font-medium">
-									{profile?.first_name} {profile?.last_name}
-								</span>
-							</div>
-						)}
-						{[
-							...utilities,
-							...(profile?.role === 'admin'
-								? [{ to: '/admin', key: 'nav.admin', icon: SettingsIcon }]
-								: []),
-						].map((item) => {
-							const Icon = item.icon
-							return (
-								<NavLink
-									key={item.to}
-									to={item.to}
-									onClick={() => setMoreOpen(false)}
-									className={({ isActive }) =>
-										`flex items-center gap-3 rounded-(--radius-md) px-3 py-3 text-sm ${
-											isActive ? 'bg-primary/10 text-primary' : 'text-text hover:bg-surface-2'
-										}`
-									}
-								>
-									<Icon size={19} />
-									{t(item.key)}
-								</NavLink>
-							)
-						})}
-						{session ? (
-							<button
-								type="button"
-								onClick={() => {
-									setMoreOpen(false)
-									signOut()
-								}}
-								className="flex w-full items-center gap-3 rounded-(--radius-md) px-3 py-3 text-sm text-danger hover:bg-surface-2"
-							>
-								<LogoutIcon size={19} />
-								{t('nav.logout')}
-							</button>
-						) : (
-							<NavLink
-								to="/login"
-								onClick={() => setMoreOpen(false)}
-								className="flex items-center gap-3 rounded-(--radius-md) px-3 py-3 text-sm text-primary hover:bg-surface-2"
-							>
-								<UserIcon size={19} />
-								{t('nav.login')}
-							</NavLink>
-						)}
-					</div>
-				</div>
-			)}
 		</div>
 	)
 }

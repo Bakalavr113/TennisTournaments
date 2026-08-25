@@ -8,6 +8,7 @@ import { AdminPage } from './pages/admin/AdminPage'
 import { ContactPage } from './pages/ContactPage'
 import { FaqPage } from './pages/FaqPage'
 import { LoginPage } from './pages/LoginPage'
+import { MorePage } from './pages/MorePage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { PlayersPage } from './pages/players/PlayersPage'
 import { MyProfilePage } from './pages/profile/MyProfilePage'
@@ -34,6 +35,7 @@ export default function App() {
 							<Route path="tournaments/:id" element={<TournamentPage />} />
 							<Route path="faq" element={<FaqPage />} />
 							<Route path="contact" element={<ContactPage />} />
+							<Route path="more" element={<MorePage />} />
 							{/* members only */}
 							<Route element={<RequireAuth />}>
 								<Route path="players" element={<PlayersPage />} />
