@@ -1,7 +1,7 @@
 import confetti from 'canvas-confetti'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Card } from '../../components/ui'
+import { Card, Trophy } from '../../components/ui'
 import type { NameMap } from './Bracket'
 
 type Placed = { user_id: string; final_place: number | null }
@@ -16,7 +16,7 @@ function fireConfetti() {
 	frame()
 }
 
-/** Finished tournament: 🥈🥇🥉 podium + the remaining prize places, confetti on the first 3 visits. */
+/** Finished tournament: 2-1-3 trophy podium + the remaining prize places, confetti on the first 3 visits. */
 export function Podium({
 	tournamentId,
 	players,
@@ -49,9 +49,9 @@ export function Podium({
 	const byPlace = (place: number) =>
 		players.filter((p) => p.final_place === place).map((p) => names[p.user_id]?.name ?? '—')
 	const steps = [
-		{ place: 2, emoji: '🥈', height: 'h-24' },
-		{ place: 1, emoji: '🥇', height: 'h-32' },
-		{ place: 3, emoji: '🥉', height: 'h-20' },
+		{ place: 2 as const, size: 64, height: 'h-24' },
+		{ place: 1 as const, size: 80, height: 'h-32' },
+		{ place: 3 as const, size: 56, height: 'h-20' },
 	]
 	const others = Array.from(new Set(players.map((p) => p.final_place)))
 		.filter((p): p is number => p !== null && p > 3 && p <= prizePlaces)
@@ -65,9 +65,7 @@ export function Podium({
 					const who = byPlace(step.place)
 					return (
 						<div key={step.place} className="flex flex-col items-center gap-2">
-							<span className="text-3xl" aria-hidden>
-								{step.emoji}
-							</span>
+							<Trophy kind={step.place} size={step.size} className="drop-shadow-md" />
 							<div className="flex flex-col items-center text-center">
 								{who.length === 0 ? (
 									<span className="text-sm text-text-muted">—</span>

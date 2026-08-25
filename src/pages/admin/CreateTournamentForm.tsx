@@ -1,13 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Card, DateTimePicker, Input, RadioCards } from '../../components/ui'
+import { Button, Card, DateTimePicker, Input, RadioCards, Select } from '../../components/ui'
 import { placeLadder, prizeCutoff } from '../../lib/bracket'
+import { CLUBS } from '../../lib/clubs'
 import type { Database } from '../../lib/database.types'
 import { supabase } from '../../lib/supabase'
 
 type Discipline = 'singles' | 'doubles'
 type Format = Database['public']['Enums']['tournament_format']
+type BaseFormat = Exclude<Format, 'elim_consolation'>
+/** formats shown in the picker but not implemented yet (disabled cards) */
+type ComingFormat = 'swiss' | 'round_robin' | 'double_elim'
 type GenderFilter = 'all' | 'male' | 'female'
 
 /** Group sizes that split N evenly into at least 6 groups (24 → 3, 4; 60 → 3, 4, 5, 6). */
@@ -29,12 +33,15 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 	const [title, setTitle] = useState('')
 	const [description, setDescription] = useState('')
 	const [discipline, setDiscipline] = useState<Discipline>('singles')
-	const [format, setFormat] = useState<Format>('single_elim')
+	const [baseFormat, setBaseFormat] = useState<BaseFormat>('single_elim')
 	const [startsAt, setStartsAt] = useState<Date | null>(null)
 	const [location, setLocation] = useState('')
 	const [maxParticipants, setMaxParticipants] = useState('')
 	const [groupSize, setGroupSize] = useState('')
 	const [placementMatches, setPlacementMatches] = useState(false)
+	// olympic + «нижня сітка» is its own format in the DB (every place contested)
+	const format: Format =
+		baseFormat === 'single_elim' && placementMatches ? 'elim_consolation' : baseFormat
 	const [levelMin, setLevelMin] = useState<number | null>(null)
 	const [levelMax, setLevelMax] = useState<number | null>(null)
 	const [pairLevelMin, setPairLevelMin] = useState('')
@@ -66,7 +73,7 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 				format,
 				format_config: {
 					...(isGroups ? { group_size: groupSizeNum, advance_per_group: 2 } : {}),
-					...(format !== 'elim_consolation' && placementMatches ? { placement_matches: true } : {}),
+					...(isGroups && placementMatches ? { placement_matches: true } : {}),
 				},
 				status: openRegistration ? 'registration' : 'draft',
 				starts_at: startsAt ? startsAt.toISOString() : null,
@@ -128,6 +135,30 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 				/>
 			</div>
 
+			<div className="grid gap-4 sm:grid-cols-2">
+				<DateTimePicker
+					label={t('adminT.startsAt')}
+					value={startsAt}
+					onChange={setStartsAt}
+					hint={isPast ? undefined : t('adminT.startsAtHint')}
+					error={isPast ? t('adminT.startsAtPast') : undefined}
+				/>
+				<div className="flex flex-col gap-1.5">
+					<label htmlFor="t-location" className="text-sm font-medium text-text">
+						{t('adminT.location')}
+					</label>
+					<Select
+						id="t-location"
+						value={location}
+						onChange={setLocation}
+						options={[
+							{ value: '', label: t('adminT.locationSelect') },
+							...CLUBS.map((club) => ({ value: club, label: club })),
+						]}
+					/>
+				</div>
+			</div>
+
 			<RadioCards<Discipline>
 				label={t('adminT.discipline')}
 				options={[
@@ -138,7 +169,7 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 				onChange={setDiscipline}
 			/>
 
-			<RadioCards<Format>
+			<RadioCards<BaseFormat | ComingFormat>
 				label={t('adminT.format')}
 				options={[
 					{
@@ -148,39 +179,38 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 						tooltip: t('adminT.format_single_elim_info'),
 					},
 					{
-						value: 'elim_consolation',
-						label: t('adminT.format_elim_consolation'),
-						description: t('adminT.format_elim_consolation_hint'),
-						tooltip: t('adminT.format_elim_consolation_info'),
-					},
-					{
 						value: 'groups_knockout',
 						label: t('adminT.format_groups_knockout'),
 						description: t('adminT.format_groups_knockout_hint'),
 						tooltip: t('adminT.format_groups_knockout_info'),
 					},
+					...(['swiss', 'round_robin', 'double_elim'] as const).map((value) => ({
+						value,
+						label: t(`adminT.format_${value}`),
+						description: t('adminT.formatComingSoon'),
+						disabled: true,
+					})),
 				]}
-				value={format}
-				onChange={setFormat}
-				columns={3}
+				value={baseFormat}
+				onChange={(value) => {
+					if (value === 'single_elim' || value === 'groups_knockout') setBaseFormat(value)
+				}}
 			/>
 
-			{format !== 'elim_consolation' && (
-				<label className="-mt-1 flex items-start gap-2 text-sm">
-					<input
-						type="checkbox"
-						className="mt-1"
-						checked={placementMatches}
-						onChange={(e) => setPlacementMatches(e.target.checked)}
-					/>
-					<span>
-						{t('adminT.placementMatches')}
-						<span className="block text-xs text-text-muted">
-							{t('adminT.placementMatchesHint')}
-						</span>
+			<label className="-mt-1 flex items-start gap-2 text-sm">
+				<input
+					type="checkbox"
+					className="mt-1"
+					checked={placementMatches}
+					onChange={(e) => setPlacementMatches(e.target.checked)}
+				/>
+				<span>
+					{t('adminT.placementMatches')}
+					<span className="block text-xs text-text-muted">
+						{t(isGroups ? 'adminT.placementMatchesHintGroups' : 'adminT.placementMatchesHint')}
 					</span>
-				</label>
-			)}
+				</span>
+			</label>
 
 			{ladder && (
 				<p className="-mt-2 text-xs text-text-muted">
@@ -196,18 +226,6 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 			)}
 
 			<div className="grid gap-4 sm:grid-cols-2">
-				<DateTimePicker
-					label={t('adminT.startsAt')}
-					value={startsAt}
-					onChange={setStartsAt}
-					hint={isPast ? undefined : t('adminT.startsAtHint')}
-					error={isPast ? t('adminT.startsAtPast') : undefined}
-				/>
-				<Input
-					label={t('adminT.location')}
-					value={location}
-					onChange={(e) => setLocation(e.target.value)}
-				/>
 				<Input
 					label={t('adminT.maxParticipants')}
 					type="number"

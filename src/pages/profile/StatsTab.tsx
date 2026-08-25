@@ -12,18 +12,10 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
-import { Card, RangePicker, Spinner } from '../../components/ui'
+import { Card, PlaceMark, RangePicker, Spinner, Trophy } from '../../components/ui'
 import { byLevel, byMonth, rivals, summarize } from '../../lib/analytics'
 import type { Profile } from '../../lib/auth'
-import {
-	fmtDate,
-	LOSS,
-	MONTH_LABELS,
-	placeIcon,
-	useProfileData,
-	useRangeFilter,
-	WIN,
-} from './useProfileData'
+import { fmtDate, LOSS, MONTH_LABELS, useProfileData, useRangeFilter, WIN } from './useProfileData'
 
 function StatTile({ label, value, accent }: { label: string; value: string; accent?: string }) {
 	return (
@@ -52,10 +44,10 @@ function TrophyShelf({
 }) {
 	const { t } = useTranslation()
 	const shelves = [
-		{ icon: '🏆', label: t('profile.gold'), count: gold },
-		{ icon: '🥈', label: t('profile.silver'), count: silver },
-		{ icon: '🥉', label: t('profile.bronze'), count: bronze },
-		{ icon: '🎖️', label: t('profile.prizePlaces'), count: prizes },
+		{ kind: 1 as const, label: t('profile.gold'), count: gold },
+		{ kind: 2 as const, label: t('profile.silver'), count: silver },
+		{ kind: 3 as const, label: t('profile.bronze'), count: bronze },
+		{ kind: 'prize' as const, label: t('profile.prizePlaces'), count: prizes },
 	]
 	return (
 		<Link
@@ -70,30 +62,12 @@ function TrophyShelf({
 				<div className="flex flex-1 flex-col justify-around gap-2 py-2">
 					{shelves.map((shelf) => (
 						<div key={shelf.label} className="flex flex-col">
-							<div className="flex min-h-12 items-end justify-center gap-1 pb-1">
-								{shelf.count > 0 ? (
-									<>
-										{Array.from({ length: Math.min(shelf.count, 4) }, (_, i) => (
-											<span
-												// biome-ignore lint/suspicious/noArrayIndexKey: identical decorative items
-												key={i}
-												className="text-3xl drop-shadow-sm"
-												aria-hidden
-											>
-												{shelf.icon}
-											</span>
-										))}
-										{shelf.count > 4 && (
-											<span className="pb-1 text-sm font-bold text-text-muted">
-												+{shelf.count - 4}
-											</span>
-										)}
-									</>
-								) : (
-									<span className="text-3xl opacity-20 grayscale" aria-hidden>
-										{shelf.icon}
-									</span>
-								)}
+							<div className="flex items-end justify-center pb-1">
+								<Trophy
+									kind={shelf.kind}
+									size={72}
+									className={shelf.count > 0 ? 'drop-shadow-md' : 'opacity-25 grayscale'}
+								/>
 							</div>
 							<div className="h-2 rounded-full bg-gradient-to-b from-border to-surface-2 shadow-sm" />
 							<div className="mt-1.5 flex items-center justify-between px-1 text-xs">
@@ -455,9 +429,10 @@ export function StatsTab({ profile, basePath }: { profile: Profile; basePath: st
 										<ul className="flex flex-col divide-y divide-border">
 											{history.slice(0, 5).map((h) => (
 												<li key={h.tournament_id} className="flex items-center gap-3 py-2 text-sm">
-													<span className="w-6 text-center" aria-hidden>
-														{placeIcon(h.final_place, h.tournaments?.prize_places ?? 3) ?? '·'}
-													</span>
+													<PlaceMark
+														place={h.final_place}
+														prizePlaces={h.tournaments?.prize_places ?? 3}
+													/>
 													<Link
 														to={`/tournaments/${h.tournament_id}`}
 														className="min-w-0 flex-1 truncate hover:underline"

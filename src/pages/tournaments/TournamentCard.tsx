@@ -19,8 +19,8 @@ export function formatLabelKey(format: Tournament['format']) {
 
 export const statusTone = {
 	draft: 'neutral',
-	registration: 'primary',
-	active: 'accent',
+	registration: 'clay',
+	active: 'primary',
 	finished: 'neutral',
 	cancelled: 'danger',
 } as const

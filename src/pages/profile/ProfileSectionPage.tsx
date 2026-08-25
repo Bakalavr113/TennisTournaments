@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useParams } from 'react-router'
-import { Card, RangePicker, Spinner } from '../../components/ui'
+import { Card, PlaceMark, RangePicker, Spinner, Trophy, type TrophyKind } from '../../components/ui'
 import { rivals } from '../../lib/analytics'
 import { useAuth } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
@@ -10,7 +10,6 @@ import {
 	fmtDate,
 	type HistoryRow,
 	LOSS,
-	placeIcon,
 	useProfileData,
 	useRangeFilter,
 	WIN,
@@ -21,12 +20,12 @@ const SECTIONS: Section[] = ['awards', 'matches', 'rivals']
 
 function AwardsSection({ history }: { history: HistoryRow[] }) {
 	const { t } = useTranslation()
-	const groups: { icon: string; label: string; rows: HistoryRow[] }[] = [
-		{ icon: '🏆', label: t('profile.gold'), rows: history.filter((h) => h.final_place === 1) },
-		{ icon: '🥈', label: t('profile.silver'), rows: history.filter((h) => h.final_place === 2) },
-		{ icon: '🥉', label: t('profile.bronze'), rows: history.filter((h) => h.final_place === 3) },
+	const groups: { kind: TrophyKind; label: string; rows: HistoryRow[] }[] = [
+		{ kind: 1, label: t('profile.gold'), rows: history.filter((h) => h.final_place === 1) },
+		{ kind: 2, label: t('profile.silver'), rows: history.filter((h) => h.final_place === 2) },
+		{ kind: 3, label: t('profile.bronze'), rows: history.filter((h) => h.final_place === 3) },
 		{
-			icon: '🎖️',
+			kind: 'prize',
 			label: t('profile.prizePlaces'),
 			rows: history.filter(
 				(h) =>
@@ -46,8 +45,8 @@ function AwardsSection({ history }: { history: HistoryRow[] }) {
 			{groups.map((g) => (
 				<Card key={g.label} className="flex flex-col gap-2">
 					<div className="flex items-center justify-between">
-						<span className="text-sm font-medium">
-							<span aria-hidden>{g.icon}</span> {g.label}
+						<span className="flex items-center gap-2 text-sm font-medium">
+							<Trophy kind={g.kind} size={24} /> {g.label}
 						</span>
 						<span className="text-sm font-semibold">{g.rows.length}</span>
 					</div>
@@ -80,9 +79,7 @@ function AwardsSection({ history }: { history: HistoryRow[] }) {
 				<ul className="flex flex-col divide-y divide-border">
 					{history.map((h) => (
 						<li key={h.tournament_id} className="flex items-center gap-3 py-2 text-sm">
-							<span className="w-6 text-center" aria-hidden>
-								{placeIcon(h.final_place, h.tournaments?.prize_places ?? 3) ?? '·'}
-							</span>
+							<PlaceMark place={h.final_place} prizePlaces={h.tournaments?.prize_places ?? 3} />
 							<Link
 								to={`/tournaments/${h.tournament_id}`}
 								className="min-w-0 flex-1 truncate hover:underline"

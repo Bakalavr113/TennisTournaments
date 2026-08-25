@@ -1,11 +1,12 @@
 import type { HTMLAttributes } from 'react'
 
-type Tone = 'neutral' | 'primary' | 'accent' | 'danger' | 'gold' | 'silver' | 'bronze'
+type Tone = 'neutral' | 'primary' | 'accent' | 'clay' | 'danger' | 'gold' | 'silver' | 'bronze'
 
 const tones: Record<Tone, string> = {
 	neutral: 'bg-surface-2 text-text-muted border-border',
 	primary: 'bg-primary/12 text-primary border-primary/25',
 	accent: 'bg-accent/20 text-text border-accent/40',
+	clay: 'bg-clay/15 text-clay border-clay/35',
 	danger: 'bg-danger/12 text-danger border-danger/25',
 	gold: 'bg-gold/20 text-text border-gold/50',
 	silver: 'bg-silver/25 text-text border-silver/60',

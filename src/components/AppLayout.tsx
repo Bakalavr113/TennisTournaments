@@ -9,7 +9,6 @@ import {
 	LogoutIcon,
 	MailIcon,
 	SettingsIcon,
-	TennisBallIcon,
 	TrophyIcon,
 	UserIcon,
 	UsersIcon,
@@ -151,9 +150,13 @@ export function AppLayout() {
 			<aside className="group/side fixed inset-y-0 left-0 z-20 hidden w-(--sidebar-rail) flex-col overflow-x-hidden border-r border-(--glass-border) glass-strong transition-[width,box-shadow] duration-200 hover:w-(--sidebar-width) hover:shadow-soft lg:flex">
 				{/* Brand */}
 				<div className="flex items-center justify-center gap-0 px-4 pt-5 pb-4 group-hover/side:justify-start group-hover/side:gap-2.5">
-					<span className="flex size-9 shrink-0 items-center justify-center rounded-(--radius-md) bg-primary text-primary-fg">
-						<TennisBallIcon size={20} />
-					</span>
+					<img
+						src="/logo.png"
+						alt=""
+						width={36}
+						height={36}
+						className="size-9 shrink-0 rounded-full object-contain"
+					/>
 					<h1 className="flex max-w-0 flex-col overflow-hidden whitespace-nowrap text-[15px] font-bold leading-tight opacity-0 transition-all duration-150 group-hover/side:max-w-44 group-hover/side:opacity-100">
 						{t('app.title')
 							.split(' ')

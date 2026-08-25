@@ -38,17 +38,6 @@ export const MONTH_LABELS = [
 export const WIN = 'var(--chart-win)'
 export const LOSS = 'var(--chart-loss)'
 
-export const placeIcon = (place: number | null, prizePlaces: number) =>
-	place === 1
-		? '🏆'
-		: place === 2
-			? '🥈'
-			: place === 3
-				? '🥉'
-				: place && place <= prizePlaces
-					? '🎖️'
-					: null
-
 export const fmtDate = (iso: string | null | undefined) =>
 	iso
 		? new Date(iso).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short', year: '2-digit' })
