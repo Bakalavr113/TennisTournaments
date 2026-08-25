@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '../lib/auth'
 import { Spinner } from './ui'
 import {
 	ArchiveIcon,
+	DotsIcon,
 	HelpIcon,
 	LogoutIcon,
 	MailIcon,
@@ -89,6 +91,25 @@ function SidebarLink({ item }: { item: NavItem }) {
 	)
 }
 
+/** Icon-only tab: the selected one sits in a raised capsule (iOS 26 style). */
+function TabIcon({ to, label, icon: Icon }: { to: string; label: string; icon: NavItem['icon'] }) {
+	return (
+		<NavLink
+			to={to}
+			end={to === '/'}
+			aria-label={label}
+			title={label}
+			className={({ isActive }) =>
+				`flex size-12 items-center justify-center rounded-full transition-[background-color,box-shadow,color] duration-200 ${
+					isActive ? 'bg-surface text-primary shadow-sm' : 'text-text-muted hover:text-text'
+				}`
+			}
+		>
+			<Icon size={22} />
+		</NavLink>
+	)
+}
+
 export function AppLayout() {
 	const { t } = useTranslation()
 	const navigate = useNavigate()
@@ -103,7 +124,8 @@ export function AppLayout() {
 	const utilities = utilityItems.filter((item) =>
 		itemVisible(item, !!session, profile?.role === 'admin'),
 	)
-	const mobileItems = groups.flatMap((g) => g.items)
+	const mobileItems = groups.flatMap((g) => g.items).filter((item) => item.to !== '/admin')
+	const [moreOpen, setMoreOpen] = useState(false)
 
 	// Hold rendering until we know whether onboarding is finished — otherwise the app
 	// flashes for a moment before redirecting a fresh account to /onboarding.
@@ -195,41 +217,114 @@ export function AppLayout() {
 			</aside>
 
 			{/* Main content */}
-			<main className="pb-20 lg:pb-0 lg:pl-(--sidebar-rail)">
+			<main className="overflow-x-clip pb-28 lg:pb-0 lg:pl-(--sidebar-rail)">
 				<div className="mx-auto w-full max-w-6xl 2xl:max-w-7xl p-4 md:p-6">
 					<Outlet />
 				</div>
 			</main>
 
-			{/* Bottom nav: mobile & tablet */}
-			<nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-(--glass-border) glass-strong lg:hidden">
-				{mobileItems.map((item) => {
-					const Icon = item.icon
-					return (
-						<NavLink
-							key={item.to}
-							to={item.to}
-							className={({ isActive }) =>
-								`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${
-									isActive ? 'text-primary font-medium' : 'text-text-muted'
-								}`
-							}
-						>
-							<Icon size={20} />
-							{t(item.key)}
-						</NavLink>
-					)
-				})}
-				{!session && (
-					<NavLink
-						to="/login"
-						className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] text-primary font-medium"
+			{/* Bottom tab bar: mobile & tablet — floating glass capsule, icons only (HIG tab bar) */}
+			<nav
+				aria-label={t('nav.tournaments')}
+				className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] lg:hidden"
+			>
+				<div className="pointer-events-auto glass-strong flex items-center gap-1 rounded-full p-1.5 shadow-soft">
+					{mobileItems.map((item) => (
+						<TabIcon key={item.to} to={item.to} label={t(item.key)} icon={item.icon} />
+					))}
+					{!session && <TabIcon to="/login" label={t('nav.login')} icon={UserIcon} />}
+					<button
+						type="button"
+						aria-label={t('nav.more')}
+						aria-expanded={moreOpen}
+						onClick={() => setMoreOpen(true)}
+						className="flex size-12 items-center justify-center rounded-full text-text-muted transition-colors hover:text-text"
 					>
-						<UserIcon size={20} />
-						{t('nav.login')}
-					</NavLink>
-				)}
+						<DotsIcon size={22} />
+					</button>
+				</div>
 			</nav>
+
+			{/* «Ще» sheet: utilities that do not deserve a tab */}
+			{moreOpen && (
+				<div
+					className="fixed inset-0 z-40 flex items-end justify-center lg:hidden"
+					role="dialog"
+					aria-modal="true"
+				>
+					<button
+						type="button"
+						aria-label={t('settings.cancel')}
+						onClick={() => setMoreOpen(false)}
+						className="absolute inset-0 bg-black/40"
+					/>
+					<div className="glass-strong relative mb-[max(env(safe-area-inset-bottom),0.75rem)] w-[calc(100%-2rem)] max-w-sm rounded-(--radius-lg) p-2 shadow-soft">
+						{session && (
+							<div className="flex items-center gap-3 px-3 py-2.5">
+								{profile?.avatar_url ? (
+									<img
+										src={profile.avatar_url}
+										alt=""
+										className="size-10 rounded-full object-cover"
+									/>
+								) : (
+									<span className="flex size-10 items-center justify-center rounded-full bg-surface-2 text-text-muted">
+										<UserIcon size={18} />
+									</span>
+								)}
+								<span className="truncate text-sm font-medium">
+									{profile?.first_name} {profile?.last_name}
+								</span>
+							</div>
+						)}
+						{[
+							...utilities,
+							...(profile?.role === 'admin'
+								? [{ to: '/admin', key: 'nav.admin', icon: SettingsIcon }]
+								: []),
+						].map((item) => {
+							const Icon = item.icon
+							return (
+								<NavLink
+									key={item.to}
+									to={item.to}
+									onClick={() => setMoreOpen(false)}
+									className={({ isActive }) =>
+										`flex items-center gap-3 rounded-(--radius-md) px-3 py-3 text-sm ${
+											isActive ? 'bg-primary/10 text-primary' : 'text-text hover:bg-surface-2'
+										}`
+									}
+								>
+									<Icon size={19} />
+									{t(item.key)}
+								</NavLink>
+							)
+						})}
+						{session ? (
+							<button
+								type="button"
+								onClick={() => {
+									setMoreOpen(false)
+									signOut()
+								}}
+								className="flex w-full items-center gap-3 rounded-(--radius-md) px-3 py-3 text-sm text-danger hover:bg-surface-2"
+							>
+								<LogoutIcon size={19} />
+								{t('nav.logout')}
+							</button>
+						) : (
+							<NavLink
+								to="/login"
+								onClick={() => setMoreOpen(false)}
+								className="flex items-center gap-3 rounded-(--radius-md) px-3 py-3 text-sm text-primary hover:bg-surface-2"
+							>
+								<UserIcon size={19} />
+								{t('nav.login')}
+							</NavLink>
+						)}
+					</div>
+				</div>
+			)}
 		</div>
 	)
 }

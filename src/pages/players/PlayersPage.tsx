@@ -239,8 +239,8 @@ export function PlayersPage() {
 			<h2 className="text-xl font-semibold">{t('nav.players')}</h2>
 
 			{/* toolbar: search / level filter / sort */}
-			<div className="flex flex-wrap items-center gap-2">
-				<div className="min-w-52 flex-1">
+			<div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+				<div className="col-span-2 sm:min-w-52 sm:flex-1">
 					<Input
 						placeholder={t('filters.search')}
 						value={search}

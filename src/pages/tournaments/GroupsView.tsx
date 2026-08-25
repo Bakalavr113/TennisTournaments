@@ -53,20 +53,20 @@ export function GroupsView({
 					const standings = groupStandings(ids, groupMatches)
 					const complete = groupMatches.length > 0 && groupMatches.every((m) => m.winner_id)
 					return (
-						<Card key={g} className="flex flex-col gap-4 p-5">
+						<Card key={g} className="flex min-w-0 flex-col gap-4 p-5">
 							<div className="flex items-center gap-2">
 								<h3 className="text-sm font-semibold">{t('groups.group', { n: g })}</h3>
 								{complete && <Badge tone="primary">{t('groups.complete')}</Badge>}
 							</div>
 
 							{/* standings */}
-							<table className="w-full table-fixed text-sm">
+							<table className="w-full table-fixed text-sm [&_td]:truncate">
 								<colgroup>
 									<col />
-									<col className="w-10" />
-									<col className="w-10" />
-									<col className="w-10" />
-									<col className="w-16" />
+									<col className="w-7 sm:w-10" />
+									<col className="w-7 sm:w-10" />
+									<col className="w-7 sm:w-10" />
+									<col className="w-12 sm:w-16" />
 								</colgroup>
 								<thead>
 									<tr className="text-[11px] uppercase tracking-wider text-text-muted">
@@ -86,16 +86,18 @@ export function GroupsView({
 												className={`border-t border-border ${row.user_id === myId ? 'bg-primary/10' : ''}`}
 											>
 												<td className="py-2.5 pr-2">
-													<div className="flex items-center gap-2.5">
-														<span className="w-4 text-xs text-text-muted">{index + 1}</span>
+													<div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+														<span className="w-4 shrink-0 text-xs text-text-muted">
+															{index + 1}
+														</span>
 														{names[row.user_id]?.avatar ? (
 															<img
 																src={names[row.user_id]?.avatar ?? ''}
 																alt=""
-																className="size-6 rounded-full object-cover"
+																className="hidden size-6 rounded-full object-cover sm:block"
 															/>
 														) : (
-															<span className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-text-muted">
+															<span className="hidden size-6 items-center justify-center rounded-full bg-surface-2 text-text-muted sm:flex">
 																<UserIcon size={12} />
 															</span>
 														)}

@@ -27,8 +27,8 @@ function useListFilters(statuses: string[]) {
 function FiltersBar({ f }: { f: ReturnType<typeof useListFilters> }) {
 	const { t } = useTranslation()
 	return (
-		<div className="flex flex-wrap items-center gap-2">
-			<div className="min-w-52 flex-1">
+		<div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+			<div className="col-span-2 sm:min-w-52 sm:flex-1">
 				<Input
 					placeholder={t('filters.search')}
 					value={f.search}
