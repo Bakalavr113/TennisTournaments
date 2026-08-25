@@ -124,12 +124,12 @@
 		"setRate": "Виграних сетів",
 		"gameRate": "Виграних геймів",
 		"tiebreaks": "Тай-брейки",
-		"deciders": "Вирішальні сети",
+		"deciders": "Вирішальні",
 		"comebacks": "Камбеки",
 		"comebacksHint": "перемоги після програного 1-го сету",
 		"straightSets": "«У двох сетах»",
 		"streak": "Поточна серія",
-		"bestStreak": "Найкраща серія перемог",
+		"bestStreak": "Найкраща серія",
 		"streakWins": "{{n}} перемог поспіль",
 		"streakLosses": "{{n}} поразок поспіль",
 		"rivals": "Найчастіші суперники",
@@ -161,7 +161,9 @@
 		"score": "Рахунок",
 		"tournament": "Турнір",
 		"matchesCount": "{{n}} матчів",
-		"noAwardsGroup": "—"
+		"noAwardsGroup": "—",
+		"sets": "Сети",
+		"games": "Гейми"
 	},
 	"faq": {
 		"title": "Питання й відповіді",

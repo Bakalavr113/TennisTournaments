@@ -108,6 +108,31 @@ function TrophyShelf({
 	)
 }
 
+/** «Сети 68% · 47–22» with a two-tone share bar. */
+function RatioRow({ label, won, lost }: { label: string; won: number; lost: number }) {
+	const total = won + lost
+	const pct = total ? Math.round((won / total) * 100) : 0
+	return (
+		<div className="flex items-center gap-3 text-sm">
+			<span className="w-28 shrink-0 text-text-muted">{label}</span>
+			<span className="flex h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
+				{total > 0 && (
+					<>
+						<span className="h-full" style={{ width: `${pct}%`, background: WIN }} />
+						<span className="h-full flex-1" style={{ background: LOSS, opacity: 0.8 }} />
+					</>
+				)}
+			</span>
+			<span className="w-9 shrink-0 text-right font-semibold tabular-nums">
+				{total ? `${pct}%` : '—'}
+			</span>
+			<span className="w-16 shrink-0 text-right font-mono text-xs text-text-muted tabular-nums">
+				{won}–{lost}
+			</span>
+		</div>
+	)
+}
+
 function ChartLegend() {
 	const { t } = useTranslation()
 	return (
@@ -168,24 +193,13 @@ export function StatsTab({ profile, basePath }: { profile: Profile; basePath: st
 		{ name: t('profile.wins'), value: s.wins, color: WIN },
 		{ name: t('profile.losses'), value: s.losses, color: LOSS },
 	]
-	const streak =
-		s.currentStreak > 0
-			? t('profile.streakWins', { n: s.currentStreak })
-			: s.currentStreak < 0
-				? t('profile.streakLosses', { n: -s.currentStreak })
-				: '—'
-	const details: [string, string][] = [
-		[t('profile.tournaments'), String(s.tournaments)],
-		[t('profile.setRate'), `${s.setRate}% · ${s.setsWon}–${s.setsLost}`],
-		[t('profile.gameRate'), `${s.gameRate}% · ${s.gamesWon}–${s.gamesLost}`],
-		[t('profile.tiebreaks'), `${s.tiebreaksWon}–${s.tiebreaksLost}`],
-		[t('profile.deciders'), `${s.decidersWon}–${s.decidersLost}`],
-		[t('profile.comebacks'), String(s.comebacks)],
-		[t('profile.straightSets'), String(s.straightSetWins)],
-		[
-			t('profile.singlesDoubles'),
-			`${s.singles.wins}–${s.singles.losses} / ${s.doubles.wins}–${s.doubles.losses}`,
-		],
+	const ratios = [
+		{ label: t('profile.sets'), won: s.setsWon, lost: s.setsLost },
+		{ label: t('profile.games'), won: s.gamesWon, lost: s.gamesLost },
+		{ label: t('profile.tiebreaks'), won: s.tiebreaksWon, lost: s.tiebreaksLost },
+		{ label: t('profile.deciders'), won: s.decidersWon, lost: s.decidersLost },
+		{ label: t('adminT.singles'), won: s.singles.wins, lost: s.singles.losses },
+		{ label: t('adminT.doubles'), won: s.doubles.wins, lost: s.doubles.losses },
 	]
 
 	return (
@@ -222,37 +236,69 @@ export function StatsTab({ profile, basePath }: { profile: Profile; basePath: st
 					{hasMatches && (
 						<>
 							<div className="grid gap-4 lg:grid-cols-[1fr_240px]">
-								{/* form + streaks + details */}
+								{/* form + streaks + ratio bars */}
 								<Card className="flex flex-col gap-4">
 									<CardTitle
 										title={t('profile.form')}
 										to={`${basePath}/matches`}
 										all={t('profile.all')}
 									/>
-									<div className="flex flex-wrap items-center gap-1.5">
-										{recent.map((m) => (
-											<span
-												key={m.match_id}
-												title={`${m.opponent_first_name ?? ''} ${m.opponent_last_name ?? ''} · ${m.score ?? ''} · ${m.tournament_title ?? ''}`}
-												className="flex size-8 items-center justify-center rounded-full text-xs font-bold text-white"
-												style={{ background: m.won ? WIN : LOSS }}
-											>
-												{m.won ? 'В' : 'П'}
+									<div className="flex flex-wrap items-center justify-between gap-3">
+										<div className="flex flex-wrap gap-1.5">
+											{recent.map((m) => (
+												<span
+													key={m.match_id}
+													title={`${m.opponent_first_name ?? ''} ${m.opponent_last_name ?? ''} · ${m.score ?? ''} · ${m.tournament_title ?? ''}`}
+													className="flex size-8 items-center justify-center rounded-full text-xs font-bold text-white"
+													style={{ background: m.won ? WIN : LOSS }}
+												>
+													{m.won ? 'В' : 'П'}
+												</span>
+											))}
+										</div>
+										<div className="flex gap-2">
+											<span className="flex flex-col rounded-(--radius-md) bg-surface-2 px-3 py-1.5">
+												<span className="text-[11px] text-text-muted">{t('profile.streak')}</span>
+												<span
+													className="text-sm font-semibold"
+													style={{
+														color:
+															s.currentStreak > 0 ? WIN : s.currentStreak < 0 ? LOSS : undefined,
+													}}
+												>
+													{s.currentStreak > 0
+														? `▲ ${s.currentStreak}`
+														: s.currentStreak < 0
+															? `▼ ${-s.currentStreak}`
+															: '—'}
+												</span>
 											</span>
+											<span className="flex flex-col rounded-(--radius-md) bg-surface-2 px-3 py-1.5">
+												<span className="text-[11px] text-text-muted">
+													{t('profile.bestStreak')}
+												</span>
+												<span className="text-sm font-semibold">▲ {s.bestWinStreak}</span>
+											</span>
+										</div>
+									</div>
+
+									<div className="flex flex-col gap-2.5 border-t border-border pt-4">
+										{ratios.map((r) => (
+											<RatioRow key={r.label} {...r} />
 										))}
-										<span className="ml-2 text-xs text-text-muted">
-											{t('profile.streak')}: <b className="text-text">{streak}</b> ·{' '}
-											{t('profile.bestStreak')}: <b className="text-text">{s.bestWinStreak}</b>
+									</div>
+
+									<div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border pt-3 text-sm">
+										<span className="text-text-muted">
+											{t('profile.tournaments')} <b className="text-text">{s.tournaments}</b>
+										</span>
+										<span className="text-text-muted">
+											{t('profile.comebacks')} <b className="text-text">{s.comebacks}</b>
+										</span>
+										<span className="text-text-muted">
+											{t('profile.straightSets')} <b className="text-text">{s.straightSetWins}</b>
 										</span>
 									</div>
-									<dl className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3 text-sm sm:grid-cols-4">
-										{details.map(([k, v]) => (
-											<div key={k} className="flex flex-col">
-												<dt className="text-xs text-text-muted">{k}</dt>
-												<dd className="font-medium">{v}</dd>
-											</div>
-										))}
-									</dl>
 								</Card>
 
 								{/* W/L donut */}
