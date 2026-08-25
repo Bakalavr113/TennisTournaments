@@ -1,0 +1,300 @@
+import type { Database } from './database.types'
+
+export type MatchRow = Database['public']['Tables']['matches']['Row']
+export type MatchInsert = Database['public']['Tables']['matches']['Insert']
+export type DrawPlayer = {
+	user_id: string
+	seed: number | null
+	/** player «кошик» (1 = strongest) — used as implicit seeding when no/few seeds are set */
+	level?: number | null
+}
+
+export function nextPow2(n: number) {
+	let size = 2
+	while (size < n) size *= 2
+	return size
+}
+
+/**
+ * Standard bracket seed placement: returns `order` where order[slot] = seed number (1-based).
+ * Seeds 1 & 2 land in opposite halves, 3 & 4 in opposite quarters, etc.
+ */
+export function seedOrder(size: number): number[] {
+	let order = [1, 2]
+	while (order.length < size) {
+		const mirror = order.length * 2 + 1
+		const next: number[] = []
+		for (const s of order) next.push(s, mirror - s)
+		order = next
+	}
+	return order
+}
+
+function shuffle<T>(items: T[]): T[] {
+	const arr = [...items]
+	for (let i = arr.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1))
+		;[arr[i], arr[j]] = [arr[j], arr[i]]
+	}
+	return arr
+}
+
+/** Number of rounds in a single-elimination draw of `size` slots. */
+export function roundsFor(size: number) {
+	return Math.log2(size)
+}
+
+/** Place shared by players eliminated in `round` of a draw with `totalRounds` rounds. */
+export function loserPlace(round: number, totalRounds: number) {
+	return 2 ** (totalRounds - round) + 1
+}
+
+/**
+ * Strict ranking (no lot between tiers):
+ * 1. explicit seeds by seed number;
+ * 2. everyone else sorted by level («кошик», 1 = strongest) with a random tie-break.
+ * Used where a deterministic «who is stronger» order matters (byes, group split).
+ */
+export function rankOrder(players: DrawPlayer[]): DrawPlayer[] {
+	const seeded = players
+		.filter((p) => p.seed !== null)
+		.sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0))
+	const rest = shuffle(players.filter((p) => p.seed === null)).sort(
+		(a, b) => (a.level ?? 99) - (b.level ?? 99),
+	)
+	return [...seeded, ...rest]
+}
+
+/**
+ * Effective seeding order for a draw (ITF-style + club fairness):
+ * 1. strict ranking (`rankOrder`) decides the tier of every player — seeds 1 & 2 are fixed,
+ *    the rest fall into tiers [3–4], [5–8], [9–16] … so the strongest are spread apart even
+ *    when no seeds are marked;
+ * 2. positions INSIDE a tier are drawn by lot (ITF rule): seeds 3 and 4 swap quarters at random,
+ *    5–8 their eighths, etc. Seeds always stay ahead of unseeded players within a tier.
+ */
+export function seedingOrder(players: DrawPlayer[]): DrawPlayer[] {
+	const order = rankOrder(players)
+	for (
+		let tierStart = 2, tierSize = 2;
+		tierStart < order.length;
+		tierStart += tierSize, tierSize *= 2
+	) {
+		const tier = order.slice(tierStart, tierStart + tierSize)
+		const seeds = shuffle(tier.filter((p) => p.seed !== null))
+		const rest = shuffle(tier.filter((p) => p.seed === null))
+		order.splice(tierStart, tier.length, ...seeds, ...rest)
+	}
+	return order
+}
+
+/**
+ * Single elimination draw: effective seeding order placed on standard slots
+ * (1 & 2 opposite halves, 3–4 opposite quarters …), byes («плюс») paired against the
+ * top of the order = seeds first, then the strongest by level. Round-1 byes auto-advance.
+ */
+export type DrawOptions = {
+	stage?: 'main' | 'lower'
+	/** group of each player — round-1 pairs from the same group get swapped apart */
+	groupOf?: Record<string, number | null | undefined>
+}
+
+export function generateSingleElimDraw(
+	tournamentId: string,
+	players: DrawPlayer[],
+	options: DrawOptions = {},
+): MatchInsert[] {
+	const stage = options.stage ?? 'main'
+	const size = nextPow2(Math.max(players.length, 2))
+	const totalRounds = roundsFor(size)
+	const order = seedOrder(size)
+	const ranked = seedingOrder(players)
+
+	// slot → player (null = bye)
+	const slots: (string | null)[] = order.map((seedNo) =>
+		seedNo <= ranked.length ? ranked[seedNo - 1].user_id : null,
+	)
+
+	// avoid same-group opponents in round 1: swap the lower-ranked player with one from another pair
+	if (options.groupOf) {
+		const g = (id: string | null) => (id ? (options.groupOf?.[id] ?? null) : null)
+		for (let i = 0; i < size; i += 2) {
+			if (slots[i] && slots[i + 1] && g(slots[i]) !== null && g(slots[i]) === g(slots[i + 1])) {
+				for (let j = 0; j < size; j += 2) {
+					if (j === i) continue
+					const candidate = slots[j + 1]
+					if (candidate && g(candidate) !== g(slots[i]) && g(slots[j]) !== g(slots[i + 1])) {
+						;[slots[i + 1], slots[j + 1]] = [slots[j + 1], slots[i + 1]]
+						break
+					}
+				}
+			}
+		}
+	}
+
+	// pre-generate ids so next_match_id links can be set in one insert
+	const ids: string[][] = []
+	for (let r = 1; r <= totalRounds; r++) {
+		ids[r] = Array.from({ length: size / 2 ** r }, () => crypto.randomUUID())
+	}
+
+	const matches: MatchInsert[] = []
+	const playersOf: Record<string, [string | null, string | null]> = {}
+
+	for (let r = 1; r <= totalRounds; r++) {
+		for (let pos = 0; pos < ids[r].length; pos++) {
+			const id = ids[r][pos]
+			const nextId = r < totalRounds ? ids[r + 1][Math.floor(pos / 2)] : null
+			let p1: string | null = null
+			let p2: string | null = null
+			if (r === 1) {
+				p1 = slots[pos * 2]
+				p2 = slots[pos * 2 + 1]
+			} else {
+				;[p1, p2] = playersOf[id] ?? [null, null]
+			}
+			const bye = r === 1 && (p1 === null || p2 === null)
+			const winner = bye ? (p1 ?? p2) : null
+			matches.push({
+				id,
+				tournament_id: tournamentId,
+				stage,
+				round: r,
+				position: pos,
+				player1_id: p1,
+				player2_id: p2,
+				winner_id: winner,
+				status: bye ? 'walkover' : p1 && p2 ? 'scheduled' : 'pending',
+				next_match_id: nextId,
+			})
+			if (winner && nextId) {
+				const slot = playersOf[nextId] ?? [null, null]
+				slot[pos % 2] = winner
+				playersOf[nextId] = slot
+			}
+		}
+	}
+	for (const m of matches) {
+		if (m.round && m.round > 1 && m.player1_id && m.player2_id && m.status === 'pending') {
+			m.status = 'scheduled'
+		}
+	}
+	return matches
+}
+
+/** Human label for a round given how many matches it has. */
+export function roundLabelKey(matchesInRound: number) {
+	if (matchesInRound === 1) return 'final'
+	if (matchesInRound === 2) return 'semi'
+	if (matchesInRound === 4) return 'quarter'
+	return 'of'
+}
+
+export type FormatKey = Database['public']['Enums']['tournament_format']
+
+/**
+ * Places contested («призові»), per format:
+ * - classic: full ladder of the draw (24 → 1, 2, 3, 5, 9, 17)
+ * - groups → brackets: ladder of the UPPER bracket only (24, groups of 3 → 16 → 1, 2, 3, 5, 9);
+ *   the lower bracket plays for places from upper+1 on (17+), which are not «призові»
+ * - consolation: every place 1..N is contested
+ */
+export function placeLadder(n: number, format: FormatKey, groupSize = 3) {
+	if (n < 2) return null
+	if (format === 'elim_consolation') return { tiers: [] as number[], all: n, lowerFrom: null }
+	const upper = format === 'groups_knockout' ? nextPow2(2 * Math.ceil(n / groupSize)) : nextPow2(n)
+	const tiers = [1, 2]
+	for (let m = 2; m <= upper / 2; m *= 2) tiers.push(m + 1)
+	const lowerFrom = format === 'groups_knockout' && n > upper ? upper + 1 : null
+	return { tiers, all: null as number | null, lowerFrom }
+}
+
+/** Last contested place → stored as tournaments.prize_places (final_place <= this = призер). */
+export function prizeCutoff(n: number, format: FormatKey, groupSize = 3) {
+	const ladder = placeLadder(n, format, groupSize)
+	if (!ladder) return 3
+	if (ladder.all) return ladder.all
+	return ladder.tiers[ladder.tiers.length - 1]
+}
+
+export type PlacementOptions = DrawOptions & {
+	/** places in this bracket start after `placeOffset` (lower bracket of the groups format: upper size) */
+	placeOffset?: number
+	/**
+	 * how many rounds (counted from the final) get a placement bracket:
+	 * 1 = only the 3rd-place match (always played), Infinity = every place («всі місця»)
+	 */
+	depth?: number
+}
+
+/**
+ * Bracket where places are contested: the draw itself plus one placement bracket per round —
+ * losers of the semis play «за 3 місце», quarterfinal losers a bracket «за 5», R16 losers «за 9» …
+ * A placement bracket is generated like a normal draw whose "players" are the feeder matches, so
+ * byes are resolved structurally: a feeder may point straight into round 2 (`loser_to_*`), and
+ * bye-only slots never wait for anyone. Placement matches carry `placement_from` (= the place the
+ * bracket's winner takes, shifted by `placeOffset`).
+ */
+export function generateConsolationDraw(
+	tournamentId: string,
+	players: DrawPlayer[],
+	options: PlacementOptions = {},
+): MatchInsert[] {
+	const offset = options.placeOffset ?? 0
+	const depth = options.depth ?? Number.POSITIVE_INFINITY
+	const main = generateSingleElimDraw(tournamentId, players, {
+		stage: options.stage ?? 'main',
+		groupOf: options.groupOf,
+	})
+	const totalRounds = Math.max(...main.map((m) => m.round ?? 1))
+	const out: MatchInsert[] = [...main]
+	for (let r = 1; r < totalRounds; r++) {
+		if (totalRounds - r > depth) continue
+		const feeders = main
+			.filter((m) => m.round === r && m.status !== 'walkover')
+			.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+		// a single loser takes the place directly (RPC: offset + 2^(R−r) + 1), nothing to play
+		if (feeders.length < 2) continue
+		const placementFrom = offset + 2 ** (totalRounds - r) + 1 // R-1 → 3, R-2 → 5, R-3 → 9 …
+		// placeholder "players": one per feeder, seeded in feeder order (keeps neighbours apart)
+		const placeholders: DrawPlayer[] = feeders.map((m, i) => ({
+			user_id: `feeder:${m.id}`,
+			seed: i + 1,
+		}))
+		const bracket = generateSingleElimDraw(tournamentId, placeholders, { stage: 'lower' })
+		for (const pm of bracket) {
+			pm.placement_from = placementFrom
+			for (const slot of ['player1_id', 'player2_id'] as const) {
+				const ref = pm[slot]
+				if (ref?.startsWith('feeder:')) {
+					const feederId = ref.slice('feeder:'.length)
+					const feeder = feeders.find((m) => m.id === feederId)
+					// a feeder placed in round 1 (real match) or in round 2 (arrived via a bye)
+					if (
+						feeder &&
+						(pm.round === 1 ||
+							feeder.loser_to_match_id === undefined ||
+							feeder.loser_to_match_id === null)
+					) {
+						feeder.loser_to_match_id = pm.id
+						feeder.loser_to_slot = slot === 'player1_id' ? 0 : 1
+					}
+					pm[slot] = null
+				}
+			}
+			// winners of walkovers are placeholders too → clear; the match stays a bye marker
+			if (pm.winner_id?.startsWith('feeder:')) pm.winner_id = null
+			if (pm.status === 'scheduled') pm.status = 'pending'
+		}
+		// a bye-walkover in round 1 must not be the link target: point that feeder at round 2 instead
+		for (const feeder of feeders) {
+			const target = bracket.find((pm) => pm.id === feeder.loser_to_match_id)
+			if (target?.status === 'walkover' && target.next_match_id) {
+				feeder.loser_to_match_id = target.next_match_id
+				feeder.loser_to_slot = (target.position ?? 0) % 2
+			}
+		}
+		out.push(...bracket)
+	}
+	return out
+}

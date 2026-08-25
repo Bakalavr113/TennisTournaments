@@ -1,0 +1,898 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useNavigate, useParams } from 'react-router'
+import {
+	Badge,
+	Button,
+	CalendarPlusIcon,
+	Card,
+	DropdownMenu,
+	EmptyState,
+	LocationIcon,
+	Modal,
+	Spinner,
+	Tabs,
+} from '../../components/ui'
+import { useAuth } from '../../lib/auth'
+import {
+	type DrawPlayer,
+	generateConsolationDraw,
+	generateSingleElimDraw,
+	type MatchRow,
+	placeLadder,
+	prizeCutoff,
+	roundLabelKey,
+} from '../../lib/bracket'
+import { downloadIcs, googleCalendarUrl } from '../../lib/calendar'
+import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
+import { assignGroups, buildGroupMatches, groupStandings } from '../../lib/groups'
+import { supabase } from '../../lib/supabase'
+import { Bracket, type NameMap } from './Bracket'
+import { GroupsView } from './GroupsView'
+import { buildPairs, PairsPanel } from './PairsPanel'
+import { type Participant, ParticipantsPanel } from './ParticipantsPanel'
+import { Podium } from './Podium'
+import { ResultModal } from './ResultModal'
+import { TournamentAdminMenu } from './TournamentAdminMenu'
+import { formatLabelKey, statusTone } from './TournamentCard'
+
+const SLOT_MINUTES: Record<number, number> = { 1: 45, 2: 75, 3: 120 }
+
+function useTournament(id: string, withLevels: boolean) {
+	return useQuery({
+		queryKey: ['tournaments', 'detail', id, withLevels],
+		queryFn: async () => {
+			const [tournamentRes, playersRes, matchesRes] = await Promise.all([
+				supabase.from('tournaments').select('*').eq('id', id).maybeSingle(),
+				supabase
+					.from('tournament_players')
+					.select('user_id, seed, registered_at, final_place, is_reserve, group_no, pair_id')
+					.eq('tournament_id', id)
+					.order('registered_at'),
+				supabase
+					.from('matches')
+					.select('*')
+					.eq('tournament_id', id)
+					.order('round')
+					.order('position'),
+			])
+			if (tournamentRes.error) throw tournamentRes.error
+			if (playersRes.error) throw playersRes.error
+			if (matchesRes.error) throw matchesRes.error
+			const players = playersRes.data ?? []
+			const ids = players.map((p) => p.user_id)
+			let names: NameMap = {}
+			let levels: Record<string, { singles: number | null; doubles: number | null }> = {}
+			if (ids.length > 0) {
+				const { data: nameRows, error } = await supabase
+					.from('public_player_names')
+					.select('*')
+					.in('id', ids)
+				if (error) throw error
+				names = Object.fromEntries(
+					(nameRows ?? []).map((n) => [
+						n.id as string,
+						{
+							name: `${n.first_name ?? ''} ${n.last_name ?? ''}`.trim() || '—',
+							avatar: n.avatar_url,
+						},
+					]),
+				)
+				// levels are members-only (profiles RLS); guests simply don't get pair sums
+				if (withLevels) {
+					const { data: lv } = await supabase
+						.from('profiles')
+						.select('id, level_singles, level_doubles')
+						.in('id', ids)
+					levels = Object.fromEntries(
+						(lv ?? []).map((l) => [l.id, { singles: l.level_singles, doubles: l.level_doubles }]),
+					)
+				}
+			}
+			return {
+				tournament: tournamentRes.data,
+				players,
+				matches: matchesRes.data ?? [],
+				names,
+				levels,
+			}
+		},
+	})
+}
+
+type Tournament = NonNullable<ReturnType<typeof useTournament>['data']>['tournament']
+
+export function TournamentPage() {
+	const { t } = useTranslation()
+	const { id = '' } = useParams()
+	const navigate = useNavigate()
+	const queryClient = useQueryClient()
+	const { session, profile, isAdmin, profileComplete } = useAuth()
+	const [resultMatch, setResultMatch] = useState<MatchRow | null>(null)
+	const [contact, setContact] = useState<{ name: string; phone: string } | null>(null)
+	const [confirmRegenerate, setConfirmRegenerate] = useState(false)
+	const [confirmStart, setConfirmStart] = useState(false)
+	const [stageTab, setStageTab] = useState<'groups' | 'bracket'>('groups')
+	const [bracketView, setBracketView] = useState<string>('main')
+
+	const { data, isLoading } = useTournament(id, !!session)
+	const invalidate = () =>
+		queryClient.invalidateQueries({ queryKey: ['tournaments'], exact: false })
+
+	const register = useMutation({
+		mutationFn: async () => {
+			const { error } = await supabase
+				.from('tournament_players')
+				.insert({ tournament_id: id, user_id: session?.user.id as string })
+			if (error) throw error
+		},
+		onSuccess: invalidate,
+	})
+	const unregister = useMutation({
+		mutationFn: async () => {
+			const { error } = await supabase
+				.from('tournament_players')
+				.delete()
+				.eq('tournament_id', id)
+				.eq('user_id', session?.user.id as string)
+			if (error) throw error
+		},
+		onSuccess: invalidate,
+	})
+
+	const groupSizeOf = (tournament: Tournament) =>
+		(tournament?.format_config as { group_size?: number } | null)?.group_size ?? 3
+	/** «розігрувати всі місця»: placement brackets for classic / groups formats */
+	const placementOn = (tournament: Tournament) =>
+		tournament?.format === 'elim_consolation' ||
+		!!(tournament?.format_config as { placement_matches?: boolean } | null)?.placement_matches
+
+	/** Entities that play: players (singles) or pair captains (doubles), with fair-placement level. */
+	const drawEntities = (): DrawPlayer[] => {
+		const tournament = data?.tournament
+		const main = (data?.players ?? []).filter((p) => !p.is_reserve)
+		const levels = data?.levels ?? {}
+		if (tournament?.discipline === 'doubles') {
+			const order = (data?.players ?? []).map((p) => p.user_id)
+			return buildPairs(
+				main,
+				order,
+				Object.fromEntries(main.map((p) => [p.user_id, levels[p.user_id]?.doubles])),
+			)
+				.filter((pair) => pair.members.length === 2)
+				.map((pair) => ({
+					user_id: pair.captain.user_id,
+					seed: pair.captain.seed,
+					level: pair.sum,
+				}))
+		}
+		return main.map((p) => ({ ...p, level: levels[p.user_id]?.singles }))
+	}
+
+	/** classic / consolation: one (or two) brackets straight away */
+	const generateDraw = useMutation({
+		mutationFn: async () => {
+			const tournament = data?.tournament
+			if (!tournament) return
+			const entities = drawEntities()
+			// 1–3 are always contested (3rd-place match); «всі місця» adds 5th, 9th, …
+			const draw = generateConsolationDraw(id, entities, {
+				depth: placementOn(tournament) ? Number.POSITIVE_INFINITY : 1,
+			})
+			const { error: e1 } = await supabase.from('matches').insert(draw)
+			if (e1) throw e1
+			const { error: e2 } = await supabase
+				.from('tournaments')
+				.update({
+					status: 'active',
+					prize_places: prizeCutoff(entities.length, tournament.format, groupSizeOf(tournament)),
+				})
+				.eq('id', id)
+			if (e2) throw e2
+		},
+		onSuccess: invalidate,
+	})
+
+	/** groups format, step 1 */
+	const generateGroups = useMutation({
+		mutationFn: async () => {
+			const tournament = data?.tournament
+			if (!tournament) return
+			const entities = drawEntities()
+			const { assignments } = assignGroups(entities, groupSizeOf(tournament))
+			for (const a of assignments) {
+				// doubles: both pair members carry the group number
+				const pairId = (data?.players ?? []).find((p) => p.user_id === a.user_id)?.pair_id
+				const q = supabase
+					.from('tournament_players')
+					.update({ group_no: a.group_no })
+					.eq('tournament_id', id)
+				const { error } = pairId ? await q.eq('pair_id', pairId) : await q.eq('user_id', a.user_id)
+				if (error) throw error
+			}
+			const groups: Record<number, string[]> = {}
+			for (const a of assignments) if (a.group_no > 0) (groups[a.group_no] ??= []).push(a.user_id)
+			const matches = buildGroupMatches(id, groups, {
+				courts: tournament.courts ?? 1,
+				startsAt: tournament.starts_at ? new Date(tournament.starts_at) : null,
+				slotMinutes: SLOT_MINUTES[tournament.sets_to_win] ?? 75,
+			})
+			const { error: e1 } = await supabase.from('matches').insert(matches)
+			if (e1) throw e1
+			const { error: e2 } = await supabase
+				.from('tournaments')
+				.update({
+					status: 'active',
+					prize_places: prizeCutoff(entities.length, tournament.format, groupSizeOf(tournament)),
+				})
+				.eq('id', id)
+			if (e2) throw e2
+		},
+		onSuccess: invalidate,
+	})
+
+	/** groups format, step 2 */
+	const generateBrackets = useMutation({
+		mutationFn: async () => {
+			const players = (data?.players ?? []).filter((p) => !p.is_reserve)
+			const groupMatches = (data?.matches ?? []).filter((m) => m.stage === 'group')
+			const entities = drawEntities()
+			const groupOf: Record<string, number | null> = Object.fromEntries(
+				players.map((p) => [p.user_id, p.group_no]),
+			)
+			const upper: DrawPlayer[] = []
+			const lower: DrawPlayer[] = []
+			for (const e of entities.filter((e) => groupOf[e.user_id] === 0))
+				upper.push({ ...e, level: 0 })
+			const groupNos = Array.from(
+				new Set(entities.map((e) => groupOf[e.user_id]).filter((g): g is number => !!g && g > 0)),
+			)
+			for (const g of groupNos) {
+				const ids = entities.filter((e) => groupOf[e.user_id] === g).map((e) => e.user_id)
+				groupStandings(
+					ids,
+					groupMatches.filter((m) => m.group_no === g),
+				).forEach((row, index) => {
+					const entry = { user_id: row.user_id, seed: null, level: index + 1 }
+					if (index < 2) upper.push(entry)
+					else lower.push(entry)
+				})
+			}
+			const inserts = generateSingleElimDraw(id, upper, { stage: 'main', groupOf })
+			if (lower.length >= 2)
+				inserts.push(...generateSingleElimDraw(id, lower, { stage: 'lower', groupOf }))
+			const { error } = await supabase.from('matches').insert(inserts)
+			if (error) throw error
+		},
+		onSuccess: async () => {
+			setStageTab('bracket')
+			await invalidate()
+		},
+	})
+
+	const regenerate = useMutation({
+		mutationFn: async () => {
+			const { error: e1 } = await supabase.from('matches').delete().eq('tournament_id', id)
+			if (e1) throw e1
+			const { error: e2 } = await supabase
+				.from('tournament_players')
+				.update({ final_place: null, group_no: null })
+				.eq('tournament_id', id)
+			if (e2) throw e2
+			if (data?.tournament?.format === 'groups_knockout') await generateGroups.mutateAsync()
+			else await generateDraw.mutateAsync()
+		},
+		onSuccess: async () => {
+			setConfirmRegenerate(false)
+			setStageTab('groups')
+			await invalidate()
+		},
+	})
+
+	const revealContact = useMutation({
+		mutationFn: async (matchId: string) => {
+			const { data: rows, error } = await supabase.rpc('get_opponent_contact', {
+				p_match_id: matchId,
+			})
+			if (error) throw error
+			const row = rows?.[0]
+			if (!row) throw new Error('no contact')
+			return { name: `${row.first_name} ${row.last_name}`, phone: row.phone }
+		},
+		onSuccess: setContact,
+	})
+
+	if (isLoading) {
+		return (
+			<div className="flex min-h-[50dvh] items-center justify-center text-text-muted">
+				<Spinner size={26} />
+			</div>
+		)
+	}
+	const tournament = data?.tournament
+	if (!tournament) return <EmptyState title={t('common.empty')} />
+
+	const allPlayers: Participant[] = data?.players ?? []
+	const players = allPlayers.filter((p) => !p.is_reserve)
+	const reserve = allPlayers.filter((p) => p.is_reserve)
+	const matches = data?.matches ?? []
+	const myId = session?.user.id
+	const isDoubles = tournament.discipline === 'doubles'
+	const order = allPlayers.map((p) => p.user_id)
+	const pairs = isDoubles
+		? buildPairs(
+				allPlayers,
+				order,
+				Object.fromEntries(allPlayers.map((p) => [p.user_id, data?.levels[p.user_id]?.doubles])),
+			)
+		: []
+	// doubles: a pair is represented by its captain in matches → label "A / B"
+	const names: NameMap = { ...(data?.names ?? {}) }
+	for (const pair of pairs) {
+		names[pair.captain.user_id] = {
+			name: pair.members.map((m) => data?.names[m.user_id]?.name ?? '—').join(' / '),
+			avatar: data?.names[pair.captain.user_id]?.avatar ?? null,
+		}
+	}
+	const myEntry = allPlayers.find((p) => p.user_id === myId)
+	const myCaptainId = isDoubles
+		? pairs.find((p) => p.members.some((m) => m.user_id === myId))?.captain.user_id
+		: myId
+	const isRegistered = !!myEntry
+	const myReserveIndex = reserve.findIndex((p) => p.user_id === myId)
+	const isFull =
+		tournament.max_participants !== null && players.length >= tournament.max_participants
+	const registrationOpen = tournament.status === 'registration'
+	const isGroups = tournament.format === 'groups_knockout'
+	const groupMatches = matches.filter((m) => m.stage === 'group')
+	const bracketMatches = matches.filter((m) => m.stage !== 'group')
+	const hasLower = matches.some((m) => m.stage === 'lower')
+	const groupsDone = groupMatches.length > 0 && groupMatches.every((m) => m.winner_id)
+	const anyResult = matches.some((m) => m.winner_id && m.status === 'finished')
+
+	const exportXlsx = () => {
+		if (!tournament) return
+		const wb = buildTournamentWorkbook(tournament, players, matches, names, {
+			sheets: {
+				info: t('export.sheetInfo'),
+				players: t('export.sheetPlayers'),
+				matches: t('export.sheetMatches'),
+			},
+			info: {
+				title: t('export.title'),
+				status: t('export.status'),
+				starts_at: t('export.startsAt'),
+				location: t('export.location'),
+				discipline: t('export.discipline'),
+				format: t('export.format'),
+				sets_to_win: t('export.setsToWin'),
+				games_per_set: t('export.gamesPerSet'),
+				courts: t('export.courts'),
+				rules: t('export.rules'),
+			},
+			players: {
+				place: t('export.place'),
+				player: t('export.player'),
+				seed: t('export.seed'),
+				group: t('export.group'),
+				reserve: t('export.reserve'),
+				pair: t('export.pair'),
+			},
+			matches: {
+				stage: t('export.stage'),
+				round: t('export.round'),
+				group: t('export.group'),
+				player1: t('export.player1'),
+				player2: t('export.player2'),
+				score: t('export.score'),
+				winner: t('export.winner'),
+				court: t('export.court'),
+				time: t('export.time'),
+			},
+			yes: t('export.yes'),
+			stages: {
+				main: t('export.stageMain'),
+				lower: t('export.stageLower'),
+				group: t('export.stageGroup'),
+			},
+			placement: (n) => t('bracket.forPlace', { n }),
+			format: (f) => (f ? t(formatLabelKey(f as NonNullable<Tournament>['format'])) : ''),
+			discipline: (d) => (d ? t(`adminT.${d}`) : ''),
+			status: (st) => t(`tournament.status.${st}`),
+			roundLabel: (round, total) => {
+				const key = roundLabelKey(2 ** (total - round))
+				return key === 'of'
+					? t('bracket.roundOf', { n: 2 ** (total - round + 1) })
+					: t(`bracket.${key}`)
+			},
+		})
+		downloadWorkbook(wb, `${tournament.title}.xlsx`)
+	}
+	const entityCount = isDoubles
+		? pairs.filter((p) => p.members.length === 2).length
+		: players.length
+	const canSeed = isAdmin && (registrationOpen || tournament.status === 'draft')
+	// groups format: at most one seed per group → seeds ≤ number of groups
+	const seedCap =
+		tournament.format === 'groups_knockout'
+			? Math.max(1, Math.floor(players.length / groupSizeOf(tournament)))
+			: undefined
+	const canStart = isAdmin && registrationOpen && entityCount >= 2 && matches.length === 0
+	const canBuildBrackets = isAdmin && isGroups && groupsDone && bracketMatches.length === 0
+	const canRegister = !!session && profileComplete && !profile?.is_banned
+	const busy = generateDraw.isPending || generateGroups.isPending
+	const canEnter = (m: MatchRow) =>
+		tournament.status === 'active' &&
+		m.status === 'scheduled' &&
+		(isAdmin || (!!myCaptainId && (m.player1_id === myCaptainId || m.player2_id === myCaptainId)))
+	const onMatchClick =
+		tournament.status === 'active' ? (m: MatchRow) => canEnter(m) && setResultMatch(m) : undefined
+	const myNextMatch = myCaptainId
+		? matches.find(
+				(m) =>
+					m.status === 'scheduled' &&
+					(m.player1_id === myCaptainId || m.player2_id === myCaptainId),
+			)
+		: undefined
+	const myOpponentId = myNextMatch
+		? myNextMatch.player1_id === myCaptainId
+			? myNextMatch.player2_id
+			: myNextMatch.player1_id
+		: null
+	const ladderN = matches.length > 0 ? entityCount : (tournament.max_participants ?? entityCount)
+	const ladder = placeLadder(ladderN, tournament.format, groupSizeOf(tournament))
+	const placedEntities = isDoubles
+		? pairs.map((p) => ({ user_id: p.captain.user_id, final_place: p.final_place }))
+		: players
+
+	const calendarEvent = tournament.starts_at
+		? {
+				title: tournament.title,
+				start: new Date(tournament.starts_at),
+				location: tournament.location,
+				description: tournament.description,
+				url: window.location.href,
+			}
+		: null
+
+	// brackets: main + one tab per lower/placement bracket («за 3 / 5 / 9 місце» or a single lower draw)
+	type BracketKey = {
+		key: string
+		label: string
+		stage: 'main' | 'lower'
+		placementFrom: number | null
+	}
+	const upperSizeForKeys = matches.filter((m) => m.stage === 'main' && m.round === 1).length * 2
+	const lowerKeys = Array.from(
+		new Set(matches.filter((m) => m.stage === 'lower').map((m) => m.placement_from ?? -1)),
+	)
+		// -1 = the lower draw itself (champion takes upperSize + 1) → sort it among the placements
+		.sort((a, b) => (a === -1 ? upperSizeForKeys + 1 : a) - (b === -1 ? upperSizeForKeys + 1 : b))
+	// every tab says which place it decides: main → 1st, lower draw → upperSize+1, placements → their place
+	const brackets: BracketKey[] = [
+		{
+			key: 'main',
+			label: t('groups.upper'),
+			stage: 'main',
+			placementFrom: null,
+		},
+		...lowerKeys.map((pf) => ({
+			key: `lower:${pf}`,
+			// the lower draw is just another «за N місце» bracket (N = upper size + 1)
+			label: t('bracket.forPlace', { n: pf === -1 ? upperSizeForKeys + 1 : pf }),
+			stage: 'lower' as const,
+			placementFrom: pf === -1 ? null : pf,
+		})),
+	]
+	const myOpen = myCaptainId
+		? matches.find(
+				(m) =>
+					m.status === 'scheduled' &&
+					(m.player1_id === myCaptainId || m.player2_id === myCaptainId),
+			)
+		: undefined
+	const myBracketKey = myOpen
+		? myOpen.stage === 'main'
+			? 'main'
+			: `lower:${myOpen.placement_from ?? -1}`
+		: undefined
+	const active = brackets.find((b) => b.key === bracketView) ?? brackets[0]
+	const bracketSection = (
+		<div className="flex flex-col gap-4">
+			{brackets.length > 1 && (
+				<Tabs<string>
+					tabs={brackets.map((b) => ({
+						value: b.key,
+						label: b.label,
+					}))}
+					value={active.key}
+					onChange={setBracketView}
+					scrollable
+				/>
+			)}
+			{myBracketKey && myBracketKey !== active.key && (
+				<p className="text-xs text-text-muted">
+					{t('bracket.yourMatchIn', {
+						name: brackets.find((b) => b.key === myBracketKey)?.label ?? '',
+					})}
+				</p>
+			)}
+			<Bracket
+				stage={active.stage}
+				placementFrom={active.placementFrom}
+				matches={matches}
+				names={names}
+				myId={myCaptainId}
+				onMatchClick={onMatchClick}
+			/>
+		</div>
+	)
+
+	return (
+		<section className="flex flex-col gap-6">
+			{/* header */}
+			<div className="flex items-start gap-2">
+				<div className="flex min-w-0 flex-1 flex-col gap-2">
+					<h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+						{tournament.title}
+						<Badge tone={statusTone[tournament.status]}>
+							{t(`tournament.status.${tournament.status}`)}
+						</Badge>
+						<Badge tone="neutral">{isDoubles ? t('adminT.doubles') : t('adminT.singles')}</Badge>
+						<Badge tone="neutral">{t(formatLabelKey(tournament.format))}</Badge>
+						<Badge tone="neutral">{t('tournament.setsChip', { n: tournament.sets_to_win })}</Badge>
+					</h2>
+					<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-muted">
+						<span className="flex items-center gap-1">
+							<CalendarPlusIcon size={14} />
+							{tournament.starts_at
+								? new Date(tournament.starts_at).toLocaleString('uk-UA', {
+										dateStyle: 'long',
+										timeStyle: 'short',
+									})
+								: t('tournament.multiDay')}
+						</span>
+						{tournament.location && (
+							<span className="flex items-center gap-1">
+								<LocationIcon size={14} />
+								{tournament.location}
+							</span>
+						)}
+						{ladder && (
+							<span>
+								{t('tournament.prizePlaces')}:{' '}
+								{ladder.all ? `1–${ladder.all}` : ladder.tiers.join(', ')}
+							</span>
+						)}
+						{(tournament.level_min || tournament.level_max) && (
+							<span>
+								{t('filters.level')}: {tournament.level_min ?? 1}–{tournament.level_max ?? 7}
+							</span>
+						)}
+						{tournament.pair_level_min && (
+							<span>
+								{t('adminT.pairLevelMin')}: {tournament.pair_level_min}
+							</span>
+						)}
+						{tournament.courts && (
+							<span>
+								{t('adminT.courts')}: {tournament.courts}
+							</span>
+						)}
+					</div>
+				</div>
+				{calendarEvent && (
+					<DropdownMenu
+						ariaLabel={t('tournament.addToCalendar')}
+						icon={<CalendarPlusIcon size={18} />}
+						items={[
+							{
+								label: t('tournament.googleCalendar'),
+								onClick: () => window.open(googleCalendarUrl(calendarEvent), '_blank'),
+							},
+							{
+								label: t('tournament.icsFile'),
+								onClick: () => downloadIcs(calendarEvent, `${tournament.title}.ics`),
+							},
+						]}
+					/>
+				)}
+				<TournamentAdminMenu
+					tournament={tournament}
+					redirectAfterDelete
+					extraItems={[{ label: t('adminT.exportXlsx'), onClick: exportXlsx }]}
+				/>
+			</div>
+
+			{/* podium for finished tournaments */}
+			{tournament.status === 'finished' && (
+				<Podium
+					tournamentId={id}
+					players={placedEntities}
+					names={names}
+					prizePlaces={tournament.prize_places}
+					showOthers={hasLower}
+				/>
+			)}
+
+			{tournament.description && (
+				<Card className="flex flex-col gap-2 p-5">
+					<h3 className="text-sm font-semibold">{t('adminT.description')}</h3>
+					<p className="text-sm whitespace-pre-wrap text-text-muted">{tournament.description}</p>
+				</Card>
+			)}
+			{tournament.rules && (
+				<Card className="flex flex-col gap-2 p-5">
+					<h3 className="text-sm font-semibold">{t('adminT.rules')}</h3>
+					<p className="text-sm whitespace-pre-wrap text-text-muted">{tournament.rules}</p>
+				</Card>
+			)}
+
+			{/* my next match */}
+			{myNextMatch && myOpponentId && (
+				<Card className="flex flex-wrap items-center gap-3 border-primary/40 p-5">
+					<div className="flex flex-1 flex-col">
+						<span className="text-xs text-text-muted">{t('tournament.nextOpponent')}</span>
+						<span className="text-base font-semibold">{names[myOpponentId]?.name ?? '—'}</span>
+						<span className="text-xs text-text-muted">
+							{[
+								myNextMatch.court ? t('groups.court', { n: myNextMatch.court }) : '',
+								myNextMatch.scheduled_at
+									? `~${new Date(myNextMatch.scheduled_at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`
+									: '',
+							]
+								.filter(Boolean)
+								.join(' · ')}
+						</span>
+						{contact && (
+							<a href={`tel:+${contact.phone.replace(/\D/g, '')}`} className="text-sm text-primary">
+								{contact.phone.startsWith('+') ? contact.phone : `+${contact.phone}`}
+							</a>
+						)}
+					</div>
+					<Button size="sm" onClick={() => setResultMatch(myNextMatch)}>
+						{t('admin.enterResult')}
+					</Button>
+					{!contact && !tournament.starts_at && (
+						<Button
+							size="sm"
+							variant="secondary"
+							loading={revealContact.isPending}
+							onClick={() => revealContact.mutate(myNextMatch.id)}
+						>
+							{t('tournament.contact')}
+						</Button>
+					)}
+					{revealContact.isError && (
+						<span className="text-xs text-danger">{t('common.error')}</span>
+					)}
+				</Card>
+			)}
+
+			{/* registration / start actions (singles; doubles registration lives in the pairs panel) */}
+			{registrationOpen && (
+				<div className="flex flex-wrap items-center gap-3">
+					{!isDoubles &&
+						(!session ? (
+							<Button onClick={() => navigate('/login')}>{t('tournament.loginToRegister')}</Button>
+						) : profile?.is_banned ? (
+							<Badge tone="danger">{t('adminU.banned')}</Badge>
+						) : isRegistered ? (
+							<>
+								{myReserveIndex >= 0 && (
+									<Badge tone="accent">
+										{t('tournament.inReserve', { n: myReserveIndex + 1 })}
+									</Badge>
+								)}
+								<Button
+									variant="secondary"
+									loading={unregister.isPending}
+									onClick={() => unregister.mutate()}
+								>
+									{t('tournament.unregister')}
+								</Button>
+							</>
+						) : isFull ? (
+							<Button
+								variant="secondary"
+								loading={register.isPending}
+								onClick={() => register.mutate()}
+							>
+								{t('tournament.joinReserve')}
+							</Button>
+						) : (
+							<Button loading={register.isPending} onClick={() => register.mutate()}>
+								{t('tournament.register')}
+							</Button>
+						))}
+					{isDoubles && !session && (
+						<Button onClick={() => navigate('/login')}>{t('tournament.loginToRegister')}</Button>
+					)}
+					{canStart && (
+						<Button variant="secondary" loading={busy} onClick={() => setConfirmStart(true)}>
+							{isGroups ? t('groups.generate') : t('admin.generateDraw')}
+						</Button>
+					)}
+					{(register.isError ||
+						unregister.isError ||
+						generateDraw.isError ||
+						generateGroups.isError) && (
+						<span className="text-sm text-danger">{t('common.error')}</span>
+					)}
+				</div>
+			)}
+
+			{/* stage content */}
+			{matches.length > 0 && (
+				<Card className="flex flex-col gap-5 p-5 md:p-6">
+					{isGroups ? (
+						<>
+							<Tabs<'groups' | 'bracket'>
+								tabs={[
+									{ value: 'groups', label: t('groups.tab') },
+									{ value: 'bracket', label: t('groups.bracketTab') },
+								]}
+								value={stageTab}
+								onChange={setStageTab}
+							/>
+							{stageTab === 'groups' ? (
+								<GroupsView
+									players={
+										isDoubles
+											? pairs.map((p) => ({ user_id: p.captain.user_id, group_no: p.group_no }))
+											: players
+									}
+									matches={matches}
+									names={names}
+									myId={myCaptainId}
+									onMatchClick={onMatchClick}
+								/>
+							) : bracketMatches.length > 0 ? (
+								bracketSection
+							) : (
+								<div className="flex flex-col items-center gap-3 py-8 text-center">
+									<p className="max-w-md text-sm text-text-muted">{t('groups.bracketsHint')}</p>
+									{canBuildBrackets && (
+										<Button
+											loading={generateBrackets.isPending}
+											onClick={() => generateBrackets.mutate()}
+										>
+											{t('groups.generateBrackets')}
+										</Button>
+									)}
+									{generateBrackets.isError && (
+										<span className="text-xs text-danger">{t('common.error')}</span>
+									)}
+								</div>
+							)}
+							{canBuildBrackets && stageTab === 'groups' && (
+								<div className="flex justify-end">
+									<Button
+										loading={generateBrackets.isPending}
+										onClick={() => generateBrackets.mutate()}
+									>
+										{t('groups.generateBrackets')}
+									</Button>
+								</div>
+							)}
+						</>
+					) : (
+						<>
+							<h3 className="text-sm font-semibold">{t('tournament.bracket')}</h3>
+							{bracketSection}
+						</>
+					)}
+					{tournament.status === 'active' && (
+						<div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+							<p className="text-xs text-text-muted">
+								{isAdmin ? t('bracket.adminHint') : t('bracket.playerHint')}
+							</p>
+							{/* regeneration is only sensible before the first result */}
+							{isAdmin && !anyResult && (
+								<Button variant="ghost" size="sm" onClick={() => setConfirmRegenerate(true)}>
+									{isGroups ? t('groups.regenerate') : t('bracket.regenerate')}
+								</Button>
+							)}
+						</div>
+					)}
+				</Card>
+			)}
+
+			{/* roster */}
+			{isDoubles ? (
+				<PairsPanel
+					tournamentId={id}
+					pairs={pairs}
+					names={data?.names ?? {}}
+					myId={myId}
+					isAdmin={isAdmin}
+					registrationOpen={registrationOpen}
+					pairLevelMin={tournament.pair_level_min}
+					maxPairs={tournament.max_participants}
+					canRegister={canRegister}
+				/>
+			) : (
+				<ParticipantsPanel
+					tournamentId={id}
+					players={players}
+					reserve={reserve}
+					names={names}
+					myId={myId}
+					isAdmin={isAdmin}
+					canSeed={canSeed}
+					maxSeeds={seedCap}
+					seedsHint={
+						canSeed && seedCap !== undefined
+							? t('adminT.groupSeedsRule', { groups: seedCap })
+							: undefined
+					}
+					canEditRoster={isAdmin && (registrationOpen || tournament.status === 'draft')}
+					maxParticipants={tournament.max_participants}
+					isFull={isFull}
+				/>
+			)}
+
+			{/* start confirmation */}
+			<Modal
+				open={confirmStart}
+				onClose={() => setConfirmStart(false)}
+				title={isGroups ? t('groups.generate') : t('admin.generateDraw')}
+				footer={
+					<>
+						<Button variant="secondary" onClick={() => setConfirmStart(false)}>
+							{t('settings.cancel')}
+						</Button>
+						<Button
+							loading={busy}
+							onClick={async () => {
+								if (isGroups) await generateGroups.mutateAsync()
+								else await generateDraw.mutateAsync()
+								setConfirmStart(false)
+							}}
+						>
+							{t('tournament.startConfirmButton')}
+						</Button>
+					</>
+				}
+			>
+				{t(isGroups ? 'tournament.startConfirmGroups' : 'tournament.startConfirmDraw', {
+					n: entityCount,
+				})}
+			</Modal>
+
+			<Modal
+				open={confirmRegenerate}
+				onClose={() => setConfirmRegenerate(false)}
+				title={isGroups ? t('groups.regenerate') : t('bracket.regenerate')}
+				footer={
+					<>
+						<Button variant="secondary" onClick={() => setConfirmRegenerate(false)}>
+							{t('settings.cancel')}
+						</Button>
+						<Button
+							variant="danger"
+							loading={regenerate.isPending}
+							onClick={() => regenerate.mutate()}
+						>
+							{isGroups ? t('groups.regenerate') : t('bracket.regenerate')}
+						</Button>
+					</>
+				}
+			>
+				{isGroups ? t('groups.regenerateConfirm') : t('bracket.regenerateConfirm')}
+				{regenerate.isError && <p className="mt-2 text-danger">{t('common.error')}</p>}
+			</Modal>
+
+			{resultMatch && (
+				<ResultModal
+					match={resultMatch}
+					names={names}
+					gamesPerSet={tournament.games_per_set}
+					setsToWin={tournament.sets_to_win}
+					onClose={() => setResultMatch(null)}
+				/>
+			)}
+		</section>
+	)
+}

@@ -1,0 +1,248 @@
+import { type DrawPlayer, type MatchInsert, type MatchRow, rankOrder } from './bracket'
+
+/**
+ * Snake-distribute ranked players into groups; the first `remainder` (strongest) get a «плюс» (group 0).
+ * Strict ranking (seeds → level) so that seeds land one per group and «плюс» goes to the seeds
+ * in seed order (club rule: at most one seed per group, seeds ≤ number of groups — enforced in UI).
+ */
+export function assignGroups(players: DrawPlayer[], groupSize: number) {
+	const ranked = rankOrder(players)
+	const groupCount = Math.max(1, Math.floor(ranked.length / groupSize))
+	const remainder = ranked.length - groupCount * groupSize
+	const byes = ranked.slice(0, remainder).map((p) => ({ user_id: p.user_id, group_no: 0 }))
+	const rest = ranked.slice(remainder)
+	const assignments = rest.map((p, i) => {
+		const row = Math.floor(i / groupCount)
+		const col = i % groupCount
+		const group = row % 2 === 0 ? col + 1 : groupCount - col // snake for balance
+		return { user_id: p.user_id, group_no: group }
+	})
+	return { assignments: [...byes, ...assignments], groupCount, byes: byes.length }
+}
+
+/** Round-robin pairings (circle method) → list of matchdays, each a list of [a, b]. */
+export function roundRobinPairs(ids: string[]): [string, string][][] {
+	const players: (string | null)[] = [...ids]
+	if (players.length % 2 === 1) players.push(null)
+	const n = players.length
+	const rounds: [string, string][][] = []
+	for (let r = 0; r < n - 1; r++) {
+		const pairs: [string, string][] = []
+		for (let i = 0; i < n / 2; i++) {
+			const a = players[i]
+			const b = players[n - 1 - i]
+			if (a && b) pairs.push([a, b])
+		}
+		rounds.push(pairs)
+		// rotate all but the first
+		players.splice(1, 0, players.pop() as string | null)
+	}
+	return rounds
+}
+
+export type ScheduleOptions = {
+	courts: number
+	startsAt: Date | null
+	/** minutes per match slot */
+	slotMinutes?: number
+}
+
+/**
+ * Build all group matches and schedule them across courts:
+ * matchday by matchday, greedy earliest slot where both players are free and a court is free.
+ */
+export function buildGroupMatches(
+	tournamentId: string,
+	groups: Record<number, string[]>,
+	options: ScheduleOptions,
+): MatchInsert[] {
+	const slotMinutes = options.slotMinutes ?? 60
+	const courts = Math.max(1, options.courts)
+	// slot index → set of busy players, court usage count
+	const busy: Set<string>[] = []
+	const used: number[] = []
+	const matches: MatchInsert[] = []
+
+	const groupNos = Object.keys(groups)
+		.map(Number)
+		.filter((g) => g > 0)
+		.sort((a, b) => a - b)
+	const schedules = groupNos.map((g) => ({ g, rounds: roundRobinPairs(groups[g]) }))
+	const maxRounds = Math.max(0, ...schedules.map((s) => s.rounds.length))
+
+	for (let round = 0; round < maxRounds; round++) {
+		for (const { g, rounds } of schedules) {
+			for (const [a, b] of rounds[round] ?? []) {
+				let slot = 0
+				while (true) {
+					busy[slot] ??= new Set()
+					used[slot] ??= 0
+					if (!busy[slot].has(a) && !busy[slot].has(b) && used[slot] < courts) break
+					slot++
+				}
+				busy[slot].add(a)
+				busy[slot].add(b)
+				used[slot] += 1
+				const court = used[slot]
+				const scheduledAt = options.startsAt
+					? new Date(options.startsAt.getTime() + slot * slotMinutes * 60_000).toISOString()
+					: null
+				matches.push({
+					id: crypto.randomUUID(),
+					tournament_id: tournamentId,
+					stage: 'group',
+					group_no: g,
+					round: round + 1,
+					position: matches.length,
+					player1_id: a,
+					player2_id: b,
+					status: 'scheduled',
+					court,
+					scheduled_at: scheduledAt,
+				})
+			}
+		}
+	}
+	return matches
+}
+
+/** Parse "6:4 3:6 10-7" (winner's perspective) → sets & games for [winner, loser]. */
+export function parseScore(score: string | null | undefined) {
+	const result = { sets: [0, 0], games: [0, 0] }
+	if (!score) return result
+	for (const rawToken of score.trim().split(/\s+/)) {
+		const token = rawToken.replace(/\(.*\)$/, '') // drop tiebreak detail "7:6(7-5)"
+		const m = token.match(/^(\d+)[:\-–](\d+)$/)
+		if (!m) continue
+		const a = Number(m[1])
+		const b = Number(m[2])
+		result.games[0] += a
+		result.games[1] += b
+		if (a > b) result.sets[0] += 1
+		else if (b > a) result.sets[1] += 1
+	}
+	return result
+}
+
+export type Standing = {
+	user_id: string
+	played: number
+	wins: number
+	losses: number
+	setsWon: number
+	setsLost: number
+	gamesWon: number
+	gamesLost: number
+	setDiff: number
+	gameDiff: number
+}
+
+/**
+ * ITF / ATP round-robin standings:
+ * 1. most matches won;
+ * 2. two players tied → head-to-head;
+ * 3. three or more tied → highest % of sets won, then highest % of games won;
+ *    if that leaves exactly two tied → head-to-head.
+ */
+export function groupStandings(ids: string[], matches: MatchRow[]): Standing[] {
+	const table: Record<string, Standing> = Object.fromEntries(
+		ids.map((id) => [
+			id,
+			{
+				user_id: id,
+				played: 0,
+				wins: 0,
+				losses: 0,
+				setsWon: 0,
+				setsLost: 0,
+				gamesWon: 0,
+				gamesLost: 0,
+				setDiff: 0,
+				gameDiff: 0,
+			},
+		]),
+	)
+	const finished = matches.filter(
+		(m) => m.winner_id && (m.status === 'finished' || m.status === 'walkover'),
+	)
+	for (const m of finished) {
+		const winner = m.winner_id as string
+		const loser = m.player1_id === winner ? m.player2_id : m.player1_id
+		if (!loser || !table[winner] || !table[loser]) continue
+		const { sets, games } = parseScore(m.score)
+		table[winner].played += 1
+		table[loser].played += 1
+		table[winner].wins += 1
+		table[loser].losses += 1
+		table[winner].setsWon += sets[0]
+		table[winner].setsLost += sets[1]
+		table[loser].setsWon += sets[1]
+		table[loser].setsLost += sets[0]
+		table[winner].gamesWon += games[0]
+		table[winner].gamesLost += games[1]
+		table[loser].gamesWon += games[1]
+		table[loser].gamesLost += games[0]
+	}
+	for (const row of Object.values(table)) {
+		row.setDiff = row.setsWon - row.setsLost
+		row.gameDiff = row.gamesWon - row.gamesLost
+	}
+
+	const headToHead = (a: Standing, b: Standing) => {
+		const m = finished.find(
+			(x) =>
+				(x.player1_id === a.user_id && x.player2_id === b.user_id) ||
+				(x.player1_id === b.user_id && x.player2_id === a.user_id),
+		)
+		if (!m) return 0
+		return m.winner_id === a.user_id ? -1 : 1
+	}
+	const pct = (won: number, lost: number) => (won + lost === 0 ? 0 : won / (won + lost))
+
+	/** order a set of players tied on wins */
+	const resolveTie = (tied: Standing[]): Standing[] => {
+		if (tied.length <= 1) return tied
+		if (tied.length === 2) {
+			const h = headToHead(tied[0], tied[1])
+			return h <= 0 ? tied : [tied[1], tied[0]]
+		}
+		// 3+: % sets won, then % games won — regroup after each criterion
+		const bySets = [...tied].sort((a, b) => pct(b.setsWon, b.setsLost) - pct(a.setsWon, a.setsLost))
+		return splitAndResolve(
+			bySets,
+			(r) => pct(r.setsWon, r.setsLost),
+			(stillTied) => {
+				if (stillTied.length === 2) return resolveTie(stillTied)
+				const byGames = [...stillTied].sort(
+					(a, b) => pct(b.gamesWon, b.gamesLost) - pct(a.gamesWon, a.gamesLost),
+				)
+				return splitAndResolve(
+					byGames,
+					(r) => pct(r.gamesWon, r.gamesLost),
+					(rest) => (rest.length === 2 ? resolveTie(rest) : rest),
+				)
+			},
+		)
+	}
+
+	const byWins = Object.values(table).sort((a, b) => b.wins - a.wins)
+	return splitAndResolve(byWins, (r) => r.wins, resolveTie)
+}
+
+/** Walk a sorted list, group equal keys, and let `resolve` order each tied group. */
+function splitAndResolve(
+	sorted: Standing[],
+	key: (r: Standing) => number,
+	resolve: (tied: Standing[]) => Standing[],
+): Standing[] {
+	const out: Standing[] = []
+	let i = 0
+	while (i < sorted.length) {
+		let j = i + 1
+		while (j < sorted.length && key(sorted[j]) === key(sorted[i])) j++
+		const tied = sorted.slice(i, j)
+		out.push(...(tied.length > 1 ? resolve(tied) : tied))
+		i = j
+	}
+	return out
+}

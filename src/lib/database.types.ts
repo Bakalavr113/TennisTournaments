@@ -1,0 +1,631 @@
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+	// Allows to automatically instantiate createClient with right options
+	// instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+	__InternalSupabase: {
+		PostgrestVersion: '14.15'
+	}
+	public: {
+		Tables: {
+			contact_messages: {
+				Row: {
+					contact: string | null
+					created_at: string
+					id: string
+					message: string
+					name: string
+					user_id: string | null
+				}
+				Insert: {
+					contact?: string | null
+					created_at?: string
+					id?: string
+					message: string
+					name: string
+					user_id?: string | null
+				}
+				Update: {
+					contact?: string | null
+					created_at?: string
+					id?: string
+					message?: string
+					name?: string
+					user_id?: string | null
+				}
+				Relationships: []
+			}
+			matches: {
+				Row: {
+					court: number | null
+					created_at: string
+					group_no: number | null
+					id: string
+					loser_to_match_id: string | null
+					loser_to_slot: number | null
+					next_match_id: string | null
+					placement_from: number | null
+					player1_id: string | null
+					player2_id: string | null
+					position: number
+					round: number
+					scheduled_at: string | null
+					score: string | null
+					stage: Database['public']['Enums']['match_stage']
+					status: Database['public']['Enums']['match_status']
+					tournament_id: string
+					winner_id: string | null
+				}
+				Insert: {
+					court?: number | null
+					created_at?: string
+					group_no?: number | null
+					id?: string
+					loser_to_match_id?: string | null
+					loser_to_slot?: number | null
+					next_match_id?: string | null
+					placement_from?: number | null
+					player1_id?: string | null
+					player2_id?: string | null
+					position: number
+					round: number
+					scheduled_at?: string | null
+					score?: string | null
+					stage?: Database['public']['Enums']['match_stage']
+					status?: Database['public']['Enums']['match_status']
+					tournament_id: string
+					winner_id?: string | null
+				}
+				Update: {
+					court?: number | null
+					created_at?: string
+					group_no?: number | null
+					id?: string
+					loser_to_match_id?: string | null
+					loser_to_slot?: number | null
+					next_match_id?: string | null
+					placement_from?: number | null
+					player1_id?: string | null
+					player2_id?: string | null
+					position?: number
+					round?: number
+					scheduled_at?: string | null
+					score?: string | null
+					stage?: Database['public']['Enums']['match_stage']
+					status?: Database['public']['Enums']['match_status']
+					tournament_id?: string
+					winner_id?: string | null
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'matches_next_match_id_fkey'
+						columns: ['next_match_id']
+						isOneToOne: false
+						referencedRelation: 'matches'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'matches_player1_id_fkey'
+						columns: ['player1_id']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'matches_player1_id_fkey'
+						columns: ['player1_id']
+						isOneToOne: false
+						referencedRelation: 'user_stats'
+						referencedColumns: ['user_id']
+					},
+					{
+						foreignKeyName: 'matches_player2_id_fkey'
+						columns: ['player2_id']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'matches_player2_id_fkey'
+						columns: ['player2_id']
+						isOneToOne: false
+						referencedRelation: 'user_stats'
+						referencedColumns: ['user_id']
+					},
+					{
+						foreignKeyName: 'matches_tournament_id_fkey'
+						columns: ['tournament_id']
+						isOneToOne: false
+						referencedRelation: 'tournaments'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'matches_winner_id_fkey'
+						columns: ['winner_id']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'matches_winner_id_fkey'
+						columns: ['winner_id']
+						isOneToOne: false
+						referencedRelation: 'user_stats'
+						referencedColumns: ['user_id']
+					},
+				]
+			}
+			profiles: {
+				Row: {
+					avatar_url: string | null
+					created_at: string
+					first_name: string | null
+					gender: Database['public']['Enums']['gender_type'] | null
+					id: string
+					is_banned: boolean
+					is_onboarding_finished: boolean
+					last_name: string | null
+					level_doubles: number | null
+					level_singles: number | null
+					role: Database['public']['Enums']['user_role']
+					updated_at: string
+				}
+				Insert: {
+					avatar_url?: string | null
+					created_at?: string
+					first_name?: string | null
+					gender?: Database['public']['Enums']['gender_type'] | null
+					id: string
+					is_banned?: boolean
+					is_onboarding_finished?: boolean
+					last_name?: string | null
+					level_doubles?: number | null
+					level_singles?: number | null
+					role?: Database['public']['Enums']['user_role']
+					updated_at?: string
+				}
+				Update: {
+					avatar_url?: string | null
+					created_at?: string
+					first_name?: string | null
+					gender?: Database['public']['Enums']['gender_type'] | null
+					id?: string
+					is_banned?: boolean
+					is_onboarding_finished?: boolean
+					last_name?: string | null
+					level_doubles?: number | null
+					level_singles?: number | null
+					role?: Database['public']['Enums']['user_role']
+					updated_at?: string
+				}
+				Relationships: []
+			}
+			tournament_pairs: {
+				Row: {
+					created_at: string
+					id: string
+					tournament_id: string
+				}
+				Insert: {
+					created_at?: string
+					id?: string
+					tournament_id: string
+				}
+				Update: {
+					created_at?: string
+					id?: string
+					tournament_id?: string
+				}
+				Relationships: []
+			}
+			tournament_players: {
+				Row: {
+					final_place: number | null
+					group_no: number | null
+					is_reserve: boolean
+					pair_id: string | null
+					registered_at: string
+					seed: number | null
+					tournament_id: string
+					user_id: string
+				}
+				Insert: {
+					final_place?: number | null
+					group_no?: number | null
+					is_reserve?: boolean
+					pair_id?: string | null
+					registered_at?: string
+					seed?: number | null
+					tournament_id: string
+					user_id: string
+				}
+				Update: {
+					final_place?: number | null
+					group_no?: number | null
+					is_reserve?: boolean
+					pair_id?: string | null
+					registered_at?: string
+					seed?: number | null
+					tournament_id?: string
+					user_id?: string
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'tournament_players_tournament_id_fkey'
+						columns: ['tournament_id']
+						isOneToOne: false
+						referencedRelation: 'tournaments'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'tournament_players_user_id_fkey'
+						columns: ['user_id']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'tournament_players_user_id_fkey'
+						columns: ['user_id']
+						isOneToOne: false
+						referencedRelation: 'user_stats'
+						referencedColumns: ['user_id']
+					},
+				]
+			}
+			tournaments: {
+				Row: {
+					courts: number | null
+					created_at: string
+					created_by: string | null
+					description: string | null
+					discipline: Database['public']['Enums']['discipline_type']
+					format: Database['public']['Enums']['tournament_format']
+					format_config: Json
+					games_per_set: number
+					gender_filter: Database['public']['Enums']['gender_type'] | null
+					id: string
+					level_max: number | null
+					level_min: number | null
+					location: string | null
+					max_participants: number | null
+					pair_level_min: number | null
+					prize_places: number
+					rules: string | null
+					sets_to_win: number
+					starts_at: string | null
+					status: Database['public']['Enums']['tournament_status']
+					title: string
+				}
+				Insert: {
+					courts?: number | null
+					created_at?: string
+					created_by?: string | null
+					description?: string | null
+					discipline?: Database['public']['Enums']['discipline_type']
+					format?: Database['public']['Enums']['tournament_format']
+					format_config?: Json
+					games_per_set?: number
+					gender_filter?: Database['public']['Enums']['gender_type'] | null
+					id?: string
+					level_max?: number | null
+					level_min?: number | null
+					location?: string | null
+					max_participants?: number | null
+					pair_level_min?: number | null
+					prize_places?: number
+					rules?: string | null
+					sets_to_win?: number
+					starts_at?: string | null
+					status?: Database['public']['Enums']['tournament_status']
+					title: string
+				}
+				Update: {
+					courts?: number | null
+					created_at?: string
+					created_by?: string | null
+					description?: string | null
+					discipline?: Database['public']['Enums']['discipline_type']
+					format?: Database['public']['Enums']['tournament_format']
+					format_config?: Json
+					games_per_set?: number
+					gender_filter?: Database['public']['Enums']['gender_type'] | null
+					id?: string
+					level_max?: number | null
+					level_min?: number | null
+					location?: string | null
+					max_participants?: number | null
+					pair_level_min?: number | null
+					prize_places?: number
+					rules?: string | null
+					sets_to_win?: number
+					starts_at?: string | null
+					status?: Database['public']['Enums']['tournament_status']
+					title?: string
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'tournaments_created_by_fkey'
+						columns: ['created_by']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'tournaments_created_by_fkey'
+						columns: ['created_by']
+						isOneToOne: false
+						referencedRelation: 'user_stats'
+						referencedColumns: ['user_id']
+					},
+				]
+			}
+		}
+		Views: {
+			public_player_names: {
+				Row: {
+					avatar_url: string | null
+					first_name: string | null
+					id: string | null
+					last_name: string | null
+				}
+				Relationships: []
+			}
+			user_awards: {
+				Row: {
+					bronze: number | null
+					gold: number | null
+					other_prizes: number | null
+					silver: number | null
+					user_id: string | null
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'tournament_players_user_id_fkey'
+						columns: ['user_id']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'tournament_players_user_id_fkey'
+						columns: ['user_id']
+						isOneToOne: false
+						referencedRelation: 'user_stats'
+						referencedColumns: ['user_id']
+					},
+				]
+			}
+			user_stats: {
+				Row: {
+					losses: number | null
+					matches_played: number | null
+					tournaments_played: number | null
+					user_id: string | null
+					wins: number | null
+				}
+				Relationships: []
+			}
+			user_stats_monthly: {
+				Row: {
+					matches: number | null
+					month: string | null
+					user_id: string | null
+					wins: number | null
+				}
+				Relationships: []
+			}
+			user_stats_by_level: {
+				Row: {
+					losses: number | null
+					opponent_level: number | null
+					user_id: string | null
+					wins: number | null
+				}
+				Relationships: []
+			}
+			user_recent_matches: {
+				Row: {
+					created_at: string | null
+					match_id: string | null
+					opponent_first_name: string | null
+					opponent_id: string | null
+					opponent_last_name: string | null
+					score: string | null
+					tournament_title: string | null
+					user_id: string | null
+					won: boolean | null
+				}
+				Relationships: []
+			}
+		}
+		Functions: {
+			submit_match_result: {
+				Args: { p_match_id: string; p_winner: string; p_score: string }
+				Returns: undefined
+			}
+			admin_list_user_phones: {
+				Args: Record<PropertyKey, never>
+				Returns: {
+					phone: string | null
+					user_id: string
+				}[]
+			}
+			delete_own_account: {
+				Args: Record<PropertyKey, never>
+				Returns: undefined
+			}
+			get_opponent_contact: {
+				Args: { p_match_id: string }
+				Returns: {
+					first_name: string
+					last_name: string
+					phone: string
+					user_id: string
+				}[]
+			}
+		}
+		Enums: {
+			discipline_type: 'singles' | 'doubles'
+			gender_type: 'male' | 'female' | 'other'
+			match_stage: 'main' | 'lower' | 'group'
+			match_status: 'pending' | 'scheduled' | 'finished' | 'walkover'
+			tournament_format:
+				| 'elim_consolation'
+				| 'single_elim'
+				| 'double_elim'
+				| 'groups_knockout'
+				| 'swiss'
+				| 'round_robin'
+				| 'americano'
+				| 'mexicano'
+				| 'compass'
+				| 'ladder'
+			tournament_status: 'draft' | 'registration' | 'active' | 'finished' | 'cancelled'
+			user_role: 'user' | 'admin'
+		}
+		CompositeTypes: {
+			[_ in never]: never
+		}
+	}
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, 'public'>]
+
+export type Tables<
+	DefaultSchemaTableNameOrOptions extends
+		| keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
+		| { schema: keyof DatabaseWithoutInternals },
+	TableName extends DefaultSchemaTableNameOrOptions extends {
+		schema: keyof DatabaseWithoutInternals
+	}
+		? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
+				DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])
+		: never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+	schema: keyof DatabaseWithoutInternals
+}
+	? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
+			DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])[TableName] extends {
+			Row: infer R
+		}
+		? R
+		: never
+	: DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
+		? (DefaultSchema['Tables'] & DefaultSchema['Views'])[DefaultSchemaTableNameOrOptions] extends {
+				Row: infer R
+			}
+			? R
+			: never
+		: never
+
+export type TablesInsert<
+	DefaultSchemaTableNameOrOptions extends
+		| keyof DefaultSchema['Tables']
+		| { schema: keyof DatabaseWithoutInternals },
+	TableName extends DefaultSchemaTableNameOrOptions extends {
+		schema: keyof DatabaseWithoutInternals
+	}
+		? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
+		: never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+	schema: keyof DatabaseWithoutInternals
+}
+	? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
+			Insert: infer I
+		}
+		? I
+		: never
+	: DefaultSchemaTableNameOrOptions extends keyof DefaultSchema['Tables']
+		? DefaultSchema['Tables'][DefaultSchemaTableNameOrOptions] extends {
+				Insert: infer I
+			}
+			? I
+			: never
+		: never
+
+export type TablesUpdate<
+	DefaultSchemaTableNameOrOptions extends
+		| keyof DefaultSchema['Tables']
+		| { schema: keyof DatabaseWithoutInternals },
+	TableName extends DefaultSchemaTableNameOrOptions extends {
+		schema: keyof DatabaseWithoutInternals
+	}
+		? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
+		: never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+	schema: keyof DatabaseWithoutInternals
+}
+	? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
+			Update: infer U
+		}
+		? U
+		: never
+	: DefaultSchemaTableNameOrOptions extends keyof DefaultSchema['Tables']
+		? DefaultSchema['Tables'][DefaultSchemaTableNameOrOptions] extends {
+				Update: infer U
+			}
+			? U
+			: never
+		: never
+
+export type Enums<
+	DefaultSchemaEnumNameOrOptions extends
+		| keyof DefaultSchema['Enums']
+		| { schema: keyof DatabaseWithoutInternals },
+	EnumName extends DefaultSchemaEnumNameOrOptions extends {
+		schema: keyof DatabaseWithoutInternals
+	}
+		? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums']
+		: never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+	schema: keyof DatabaseWithoutInternals
+}
+	? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums'][EnumName]
+	: DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema['Enums']
+		? DefaultSchema['Enums'][DefaultSchemaEnumNameOrOptions]
+		: never
+
+export type CompositeTypes<
+	PublicCompositeTypeNameOrOptions extends
+		| keyof DefaultSchema['CompositeTypes']
+		| { schema: keyof DatabaseWithoutInternals },
+	CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+		schema: keyof DatabaseWithoutInternals
+	}
+		? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes']
+		: never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+	schema: keyof DatabaseWithoutInternals
+}
+	? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes'][CompositeTypeName]
+	: PublicCompositeTypeNameOrOptions extends keyof DefaultSchema['CompositeTypes']
+		? DefaultSchema['CompositeTypes'][PublicCompositeTypeNameOrOptions]
+		: never
+
+export const Constants = {
+	public: {
+		Enums: {
+			discipline_type: ['singles', 'doubles'],
+			gender_type: ['male', 'female', 'other'],
+			match_stage: ['main', 'lower', 'group'],
+			match_status: ['pending', 'scheduled', 'finished', 'walkover'],
+			tournament_format: [
+				'elim_consolation',
+				'single_elim',
+				'double_elim',
+				'groups_knockout',
+				'swiss',
+				'round_robin',
+				'americano',
+				'mexicano',
+				'compass',
+				'ladder',
+			],
+			tournament_status: ['draft', 'registration', 'active', 'finished', 'cancelled'],
+			user_role: ['user', 'admin'],
+		},
+	},
+} as const

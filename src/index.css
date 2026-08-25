@@ -1,0 +1,215 @@
+@import "tailwindcss";
+
+/* ---------- Design tokens ---------- */
+:root {
+	/* light theme (default) — tennis palette: court green, optic-yellow ball, clay */
+	--color-bg: oklch(0.975 0.01 110);
+	--color-surface: oklch(1 0 0);
+	--color-surface-2: oklch(0.955 0.008 110);
+	--color-border: oklch(0.9 0.01 120);
+	--color-text: oklch(0.22 0.01 260);
+	--color-text-muted: oklch(0.5 0.01 260);
+	--color-primary: oklch(0.52 0.12 150); /* court green (#317d44 family) */
+	--color-primary-fg: oklch(0.99 0 0);
+	--color-accent: oklch(0.87 0.19 112); /* optic tennis-ball yellow */
+	--color-clay: oklch(0.55 0.11 35); /* clay court */
+	--color-danger: oklch(0.6 0.2 25);
+	--color-gold: oklch(0.8 0.13 85);
+	--color-silver: oklch(0.78 0.01 260);
+	--color-bronze: oklch(0.62 0.09 55);
+
+	/* chart series (CVD-validated pair per mode) */
+	--chart-win: #0f7b4f;
+	--chart-loss: #d0342c;
+
+	/* liquid glass */
+	--glass-bg: color-mix(in oklab, oklch(1 0 0) 62%, transparent);
+	--glass-bg-strong: color-mix(in oklab, oklch(1 0 0) 80%, transparent);
+	--glass-border: color-mix(in oklab, oklch(1 0 0) 75%, oklch(0.85 0.03 130 / 0.6));
+
+	--radius-sm: 6px;
+	--radius-md: 10px;
+	--radius-lg: 16px;
+
+	--sidebar-rail: 76px;
+	--sidebar-width: 280px;
+}
+
+/* dark theme follows the browser */
+@media (prefers-color-scheme: dark) {
+	:root {
+		/* dark theme: deep navy surfaces (green stays only as the primary action color) */
+		--color-bg: oklch(0.16 0.03 258);
+		--color-surface: oklch(0.21 0.032 258);
+		--color-surface-2: oklch(0.26 0.035 258);
+		--color-border: oklch(0.33 0.035 258);
+		--color-text: oklch(0.94 0.008 250);
+		--color-text-muted: oklch(0.68 0.02 252);
+		--color-primary: oklch(0.68 0.14 150);
+		--color-primary-fg: oklch(0.15 0.01 260);
+		--color-accent: oklch(0.85 0.17 112);
+		--color-clay: oklch(0.62 0.1 35);
+
+		--chart-win: #279e63;
+		--chart-loss: #a83228;
+
+		--glass-bg: color-mix(in oklab, oklch(0.23 0.035 258) 62%, transparent);
+		--glass-bg-strong: color-mix(in oklab, oklch(0.23 0.035 258) 82%, transparent);
+		--glass-border: oklch(1 0 0 / 0.12);
+	}
+}
+
+/* expose tokens to Tailwind utilities (bg-bg, text-text, border-border, bg-primary, …) */
+@theme inline {
+	--color-bg: var(--color-bg);
+	--color-surface: var(--color-surface);
+	--color-surface-2: var(--color-surface-2);
+	--color-border: var(--color-border);
+	--color-text: var(--color-text);
+	--color-text-muted: var(--color-text-muted);
+	--color-primary: var(--color-primary);
+	--color-primary-fg: var(--color-primary-fg);
+	--color-accent: var(--color-accent);
+	--color-clay: var(--color-clay);
+	--color-danger: var(--color-danger);
+	--color-gold: var(--color-gold);
+	--color-silver: var(--color-silver);
+	--color-bronze: var(--color-bronze);
+	--radius-sm: var(--radius-sm);
+	--radius-md: var(--radius-md);
+	--radius-lg: var(--radius-lg);
+	/* soft "module block" shadow (dashboard cards) */
+	--shadow-soft:
+		0 6px 24px -8px oklch(0.3 0.04 150 / 0.16), 0 2px 6px -2px oklch(0.3 0.04 150 / 0.08);
+}
+
+/* liquid-glass surface: blurred translucent panel */
+@utility glass {
+	background: var(--glass-bg);
+	-webkit-backdrop-filter: blur(18px) saturate(1.5);
+	backdrop-filter: blur(18px) saturate(1.5);
+	border: 1px solid var(--glass-border);
+}
+
+@utility glass-strong {
+	background: var(--glass-bg-strong);
+	-webkit-backdrop-filter: blur(22px) saturate(1.6);
+	backdrop-filter: blur(22px) saturate(1.6);
+	border: 1px solid var(--glass-border);
+}
+
+html {
+	background: var(--color-bg);
+	color: var(--color-text);
+	font-family: "Inter", system-ui, -apple-system, sans-serif;
+	/* fluid base size: mobile → big screens */
+	font-size: clamp(15px, 0.9vw + 12px, 18px);
+}
+
+body {
+	min-height: 100dvh;
+	/* ambient court-colored blobs behind the glass panels */
+	background:
+		radial-gradient(640px 480px at 88% -6%, oklch(0.87 0.19 112 / 0.28), transparent 65%),
+		radial-gradient(760px 560px at -12% 28%, oklch(0.62 0.12 150 / 0.22), transparent 62%),
+		radial-gradient(560px 460px at 74% 96%, oklch(0.62 0.11 40 / 0.16), transparent 62%),
+		var(--color-bg);
+	background-attachment: fixed;
+}
+
+@media (prefers-color-scheme: dark) {
+	body {
+		/* navy night court: blue depths + faint ball-yellow and court-green glows */
+		background:
+			radial-gradient(640px 480px at 88% -6%, oklch(0.75 0.15 112 / 0.1), transparent 65%),
+			radial-gradient(760px 560px at -12% 28%, oklch(0.45 0.1 262 / 0.35), transparent 62%),
+			radial-gradient(560px 460px at 74% 96%, oklch(0.55 0.12 150 / 0.1), transparent 62%),
+			var(--color-bg);
+		background-attachment: fixed;
+	}
+}
+
+/* ---------- react-datepicker → design tokens ---------- */
+.tt-datepicker.react-datepicker {
+	font-family: inherit;
+	font-size: 0.85rem;
+	color: var(--color-text);
+	background: var(--glass-bg-strong);
+	-webkit-backdrop-filter: blur(22px) saturate(1.6);
+	backdrop-filter: blur(22px) saturate(1.6);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-lg);
+	box-shadow: var(--shadow-soft);
+	overflow: hidden;
+}
+.tt-datepicker .react-datepicker__header {
+	background: transparent;
+	border-bottom: 1px solid var(--color-border);
+	padding-top: 10px;
+}
+.tt-datepicker .react-datepicker__current-month,
+.tt-datepicker .react-datepicker-time__header,
+.tt-datepicker .react-datepicker__day-name {
+	color: var(--color-text);
+	text-transform: capitalize;
+}
+.tt-datepicker .react-datepicker__day-name {
+	color: var(--color-text-muted);
+}
+.tt-datepicker .react-datepicker__day,
+.tt-datepicker .react-datepicker__time-list-item {
+	color: var(--color-text);
+	border-radius: var(--radius-sm);
+}
+.tt-datepicker .react-datepicker__day:hover,
+.tt-datepicker
+	.react-datepicker__time-container
+	.react-datepicker__time
+	.react-datepicker__time-box
+	ul.react-datepicker__time-list
+	li.react-datepicker__time-list-item:hover {
+	background: var(--color-surface-2);
+}
+.tt-datepicker .react-datepicker__day--selected,
+.tt-datepicker .react-datepicker__day--keyboard-selected,
+.tt-datepicker
+	.react-datepicker__time-container
+	.react-datepicker__time
+	.react-datepicker__time-box
+	ul.react-datepicker__time-list
+	li.react-datepicker__time-list-item--selected {
+	background: var(--color-primary);
+	color: var(--color-primary-fg);
+	font-weight: 600;
+}
+.tt-datepicker .react-datepicker__day--disabled {
+	color: var(--color-text-muted);
+	opacity: 0.4;
+}
+.tt-datepicker .react-datepicker__day--outside-month {
+	color: var(--color-text-muted);
+	opacity: 0.6;
+}
+.tt-datepicker .react-datepicker__time-container,
+.tt-datepicker .react-datepicker__time {
+	background: transparent;
+	border-left-color: var(--color-border);
+}
+.tt-datepicker .react-datepicker__navigation-icon::before {
+	border-color: var(--color-text-muted);
+}
+.tt-datepicker .react-datepicker__triangle {
+	display: none;
+}
+.react-datepicker__close-icon::after {
+	background: var(--color-text-muted);
+	color: var(--color-surface);
+}
+.react-datepicker__close-icon {
+	right: 34px;
+}
+.react-datepicker-wrapper,
+.react-datepicker__input-container {
+	display: block;
+	width: 100%;
+}
