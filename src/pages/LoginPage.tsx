@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router'
-import { Button, Card, OtpInput, PhoneInput, TennisBallIcon } from '../components/ui'
+import { BackLink, Button, Card, OtpInput, PhoneInput, TennisBallIcon } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 
@@ -61,7 +61,10 @@ export function LoginPage() {
 	}
 
 	return (
-		<div className="flex min-h-dvh items-center justify-center bg-bg p-4">
+		<div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-bg p-4">
+			<div className="w-full max-w-sm">
+				<BackLink to="/" />
+			</div>
 			<Card className="flex w-full max-w-sm flex-col gap-6 p-6">
 				<div className="flex flex-col items-center gap-3 text-center">
 					<span className="flex size-12 items-center justify-center rounded-(--radius-lg) bg-primary text-primary-fg">
