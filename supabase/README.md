@@ -16,4 +16,5 @@
 Що змінюється в поведінці:
 - `submit_match_result` тепер лише для адмінів; гравці вносять результат через `propose_match_result`, суперник підтверджує `respond_match_result(match, true/false)`; відмова створює запит адміну.
 - Нагадування/прострочені дедлайни: `select public.run_deadline_notifications()` — раз на день. Якщо увімкнено `pg_cron`, job `deadline-notifications` (06:00 UTC) створюється автоматично; інакше викликати вручну або з зовнішнього cron.
-- Після міграції варто перегенерувати `src/lib/database.types.ts` (`supabase gen types typescript`), поточна версія відредагована вручну під ту ж схему.
+- `20260827093000_enable_pg_cron_deadline_job.sql` — вмикає `pg_cron` і створює job. На dev застосовано 27.08.2026.
+- `src/lib/database.types.ts` звірено зі згенерованими типами після міграції — збігається.
