@@ -28,7 +28,10 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     needs: check
-    # smoke against the dev Supabase project; set the two VITE_* secrets in the repo settings
+    # smoke against the dev Supabase project. Secrets live in the GitHub Environment «dev»
+    # (Settings → Environments → dev → Environment secrets): VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY.
+    # A future «prod» environment gets its own values; a workflow picks them by naming the environment.
+    environment: dev
     if: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
