@@ -7,6 +7,7 @@ import {
 	Button,
 	CalendarPlusIcon,
 	Card,
+	ClockIcon,
 	DropdownMenu,
 	EmptyState,
 	LocationIcon,
@@ -27,13 +28,17 @@ import {
 import { downloadIcs, googleCalendarUrl } from '../../lib/calendar'
 import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
 import { assignGroups, buildGroupMatches, groupStandings } from '../../lib/groups'
+import { useRespondResult } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
 import { Bracket, type NameMap } from './Bracket'
 import { GroupsView } from './GroupsView'
+import type { ProposalMap } from './matchState'
 import { buildPairs, PairsPanel } from './PairsPanel'
 import { type Participant, ParticipantsPanel } from './ParticipantsPanel'
 import { Podium } from './Podium'
 import { ResultModal } from './ResultModal'
+import { ScheduleModal } from './ScheduleModal'
+import { ScheduleView } from './ScheduleView'
 import { TournamentAdminMenu } from './TournamentAdminMenu'
 import { formatLabelKey, statusTone } from './TournamentCard'
 
@@ -43,7 +48,7 @@ function useTournament(id: string, withLevels: boolean) {
 	return useQuery({
 		queryKey: ['tournaments', 'detail', id, withLevels],
 		queryFn: async () => {
-			const [tournamentRes, playersRes, matchesRes] = await Promise.all([
+			const [tournamentRes, playersRes, matchesRes, proposalsRes] = await Promise.all([
 				supabase.from('tournaments').select('*').eq('id', id).maybeSingle(),
 				supabase
 					.from('tournament_players')
@@ -56,6 +61,7 @@ function useTournament(id: string, withLevels: boolean) {
 					.eq('tournament_id', id)
 					.order('round')
 					.order('position'),
+				supabase.from('match_result_proposals').select('*').eq('tournament_id', id),
 			])
 			if (tournamentRes.error) throw tournamentRes.error
 			if (playersRes.error) throw playersRes.error
@@ -90,18 +96,32 @@ function useTournament(id: string, withLevels: boolean) {
 					)
 				}
 			}
+			const proposals: ProposalMap = Object.fromEntries(
+				(proposalsRes.data ?? []).map((pr) => [pr.match_id, pr]),
+			)
 			return {
 				tournament: tournamentRes.data,
 				players,
 				matches: matchesRes.data ?? [],
 				names,
 				levels,
+				proposals,
 			}
 		},
 	})
 }
 
 type Tournament = NonNullable<ReturnType<typeof useTournament>['data']>['tournament']
+
+/** pending proposal on my open match, if any */
+function myNextMatchProposal(matches: MatchRow[], proposals: ProposalMap, me?: string) {
+	if (!me) return null
+	const m = matches.find(
+		(x) => x.status === 'scheduled' && (x.player1_id === me || x.player2_id === me),
+	)
+	const pr = m ? proposals[m.id] : undefined
+	return pr && pr.status === 'pending' ? { match: m as MatchRow, proposal: pr } : null
+}
 
 export function TournamentPage() {
 	const { t } = useTranslation()
@@ -110,6 +130,9 @@ export function TournamentPage() {
 	const queryClient = useQueryClient()
 	const { session, profile, isAdmin, profileComplete } = useAuth()
 	const [resultMatch, setResultMatch] = useState<MatchRow | null>(null)
+	const [scheduleMatch, setScheduleMatch] = useState<MatchRow | null>(null)
+	const [mainTab, setMainTab] = useState<'bracket' | 'schedule'>('bracket')
+	const respond = useRespondResult()
 	const [contact, setContact] = useState<{ name: string; phone: string } | null>(null)
 	const [confirmRegenerate, setConfirmRegenerate] = useState(false)
 	const [confirmStart, setConfirmStart] = useState(false)
@@ -355,6 +378,9 @@ export function TournamentPage() {
 	const hasLower = matches.some((m) => m.stage === 'lower')
 	const groupsDone = groupMatches.length > 0 && groupMatches.every((m) => m.winner_id)
 	const anyResult = matches.some((m) => m.winner_id && m.status === 'finished')
+	const proposals = data?.proposals ?? {}
+	const multiDay = !tournament.starts_at
+	const hasSchedule = matches.some((m) => m.scheduled_at || m.deadline_at)
 
 	const exportXlsx = () => {
 		if (!tournament) return
@@ -433,6 +459,8 @@ export function TournamentPage() {
 		(isAdmin || (!!myCaptainId && (m.player1_id === myCaptainId || m.player2_id === myCaptainId)))
 	const onMatchClick =
 		tournament.status === 'active' ? (m: MatchRow) => canEnter(m) && setResultMatch(m) : undefined
+	const onSchedule = isAdmin && tournament.status === 'active' ? setScheduleMatch : undefined
+	const myProposal = myNextMatchProposal(matches, proposals, myCaptainId)
 	const myNextMatch = myCaptainId
 		? matches.find(
 				(m) =>
@@ -530,8 +558,22 @@ export function TournamentPage() {
 				names={names}
 				myId={myCaptainId}
 				onMatchClick={onMatchClick}
+				onSchedule={onSchedule}
+				proposals={proposals}
 			/>
 		</div>
+	)
+	const scheduleSection = (
+		<ScheduleView
+			matches={bracketMatches}
+			names={names}
+			myId={myCaptainId}
+			isAdmin={isAdmin}
+			onSchedule={onSchedule}
+			onResult={onMatchClick}
+			proposals={proposals}
+			deadlines={multiDay && !!tournament.round_deadline_days}
+		/>
 	)
 
 	return (
@@ -583,6 +625,12 @@ export function TournamentPage() {
 						{tournament.courts && (
 							<span>
 								{t('adminT.courts')}: {tournament.courts}
+							</span>
+						)}
+						{multiDay && tournament.round_deadline_days && (
+							<span className="flex items-center gap-1">
+								<ClockIcon size={14} />
+								{t('schedule.roundDeadline', { n: tournament.round_deadline_days })}
 							</span>
 						)}
 					</div>
@@ -646,6 +694,14 @@ export function TournamentPage() {
 								myNextMatch.scheduled_at
 									? `~${new Date(myNextMatch.scheduled_at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`
 									: '',
+								myNextMatch.deadline_at
+									? t('schedule.deadlineShort', {
+											date: new Date(myNextMatch.deadline_at).toLocaleDateString('uk-UA', {
+												day: 'numeric',
+												month: 'short',
+											}),
+										})
+									: '',
 							]
 								.filter(Boolean)
 								.join(' · ')}
@@ -656,9 +712,48 @@ export function TournamentPage() {
 							</a>
 						)}
 					</div>
-					<Button size="sm" onClick={() => setResultMatch(myNextMatch)}>
-						{t('admin.enterResult')}
-					</Button>
+					{myProposal ? (
+						myProposal.proposal.proposed_by === myId ||
+						(isDoubles &&
+							pairs
+								.find((p) => p.captain.user_id === myCaptainId)
+								?.members.some((m) => m.user_id === myProposal.proposal.proposed_by)) ? (
+							<Badge tone="accent">{t('result.awaitingOpponent')}</Badge>
+						) : (
+							<div className="flex flex-col gap-1">
+								<span className="text-xs text-text-muted">
+									{t('result.opponentProposed', {
+										winner: names[myProposal.proposal.winner_id]?.name ?? '—',
+										score: myProposal.proposal.score ?? 'w/o',
+									})}
+								</span>
+								<div className="flex gap-2">
+									<Button
+										size="sm"
+										loading={respond.isPending}
+										onClick={() => respond.mutate({ matchId: myProposal.match.id, accept: true })}
+									>
+										{t('result.confirm')}
+									</Button>
+									<Button
+										size="sm"
+										variant="secondary"
+										loading={respond.isPending}
+										onClick={() => respond.mutate({ matchId: myProposal.match.id, accept: false })}
+									>
+										{t('result.reject')}
+									</Button>
+								</div>
+								{respond.isError && (
+									<span className="text-xs text-danger">{t('common.error')}</span>
+								)}
+							</div>
+						)
+					) : (
+						<Button size="sm" onClick={() => setResultMatch(myNextMatch)}>
+							{isAdmin ? t('admin.enterResult') : t('result.propose')}
+						</Button>
+					)}
 					{!contact && !tournament.starts_at && (
 						<Button
 							size="sm"
@@ -752,6 +847,7 @@ export function TournamentPage() {
 									names={names}
 									myId={myCaptainId}
 									onMatchClick={onMatchClick}
+									proposals={proposals}
 								/>
 							) : bracketMatches.length > 0 ? (
 								bracketSection
@@ -784,8 +880,24 @@ export function TournamentPage() {
 						</>
 					) : (
 						<>
-							<h3 className="text-sm font-semibold">{t('tournament.bracket')}</h3>
-							{bracketSection}
+							{hasSchedule || isAdmin ? (
+								<Tabs<'bracket' | 'schedule'>
+									tabs={[
+										{ value: 'bracket', label: t('tournament.bracket') },
+										{
+											value: 'schedule',
+											label: multiDay ? t('schedule.deadlinesTab') : t('schedule.tab'),
+										},
+									]}
+									value={mainTab}
+									onChange={setMainTab}
+								/>
+							) : (
+								<h3 className="text-sm font-semibold">{t('tournament.bracket')}</h3>
+							)}
+							{mainTab === 'schedule' && (hasSchedule || isAdmin)
+								? scheduleSection
+								: bracketSection}
 						</>
 					)}
 					{tournament.status === 'active' && (
@@ -896,6 +1008,15 @@ export function TournamentPage() {
 					gamesPerSet={tournament.games_per_set}
 					setsToWin={tournament.sets_to_win}
 					onClose={() => setResultMatch(null)}
+					mode={isAdmin ? 'submit' : 'propose'}
+				/>
+			)}
+			{scheduleMatch && (
+				<ScheduleModal
+					match={scheduleMatch}
+					names={names}
+					courts={tournament.courts}
+					onClose={() => setScheduleMatch(null)}
 				/>
 			)}
 		</section>

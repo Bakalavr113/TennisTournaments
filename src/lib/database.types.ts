@@ -35,15 +35,123 @@ export type Database = {
 				}
 				Relationships: []
 			}
+			match_result_proposals: {
+				Row: {
+					created_at: string
+					match_id: string
+					proposed_by: string
+					responded_by: string | null
+					score: string | null
+					status: Database['public']['Enums']['proposal_status']
+					tournament_id: string
+					updated_at: string
+					winner_id: string
+				}
+				Insert: {
+					created_at?: string
+					match_id: string
+					proposed_by: string
+					responded_by?: string | null
+					score?: string | null
+					status?: Database['public']['Enums']['proposal_status']
+					tournament_id: string
+					updated_at?: string
+					winner_id: string
+				}
+				Update: {
+					created_at?: string
+					match_id?: string
+					proposed_by?: string
+					responded_by?: string | null
+					score?: string | null
+					status?: Database['public']['Enums']['proposal_status']
+					tournament_id?: string
+					updated_at?: string
+					winner_id?: string
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'match_result_proposals_match_id_fkey'
+						columns: ['match_id']
+						isOneToOne: true
+						referencedRelation: 'matches'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'match_result_proposals_tournament_id_fkey'
+						columns: ['tournament_id']
+						isOneToOne: false
+						referencedRelation: 'tournaments'
+						referencedColumns: ['id']
+					},
+				]
+			}
+			notifications: {
+				Row: {
+					created_at: string
+					id: string
+					kind: string
+					match_id: string | null
+					payload: Json
+					read_at: string | null
+					resolved_at: string | null
+					tournament_id: string | null
+					type: Database['public']['Enums']['notification_type']
+					user_id: string
+				}
+				Insert: {
+					created_at?: string
+					id?: string
+					kind: string
+					match_id?: string | null
+					payload?: Json
+					read_at?: string | null
+					resolved_at?: string | null
+					tournament_id?: string | null
+					type: Database['public']['Enums']['notification_type']
+					user_id: string
+				}
+				Update: {
+					created_at?: string
+					id?: string
+					kind?: string
+					match_id?: string | null
+					payload?: Json
+					read_at?: string | null
+					resolved_at?: string | null
+					tournament_id?: string | null
+					type?: Database['public']['Enums']['notification_type']
+					user_id?: string
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'notifications_match_id_fkey'
+						columns: ['match_id']
+						isOneToOne: false
+						referencedRelation: 'matches'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'notifications_tournament_id_fkey'
+						columns: ['tournament_id']
+						isOneToOne: false
+						referencedRelation: 'tournaments'
+						referencedColumns: ['id']
+					},
+				]
+			}
 			matches: {
 				Row: {
 					court: number | null
 					created_at: string
+					deadline_at: string | null
+					deadline_reminded_at: string | null
 					group_no: number | null
 					id: string
 					loser_to_match_id: string | null
 					loser_to_slot: number | null
 					next_match_id: string | null
+					overdue_notified_at: string | null
 					placement_from: number | null
 					player1_id: string | null
 					player2_id: string | null
@@ -59,11 +167,14 @@ export type Database = {
 				Insert: {
 					court?: number | null
 					created_at?: string
+					deadline_at?: string | null
+					deadline_reminded_at?: string | null
 					group_no?: number | null
 					id?: string
 					loser_to_match_id?: string | null
 					loser_to_slot?: number | null
 					next_match_id?: string | null
+					overdue_notified_at?: string | null
 					placement_from?: number | null
 					player1_id?: string | null
 					player2_id?: string | null
@@ -79,11 +190,14 @@ export type Database = {
 				Update: {
 					court?: number | null
 					created_at?: string
+					deadline_at?: string | null
+					deadline_reminded_at?: string | null
 					group_no?: number | null
 					id?: string
 					loser_to_match_id?: string | null
 					loser_to_slot?: number | null
 					next_match_id?: string | null
+					overdue_notified_at?: string | null
 					placement_from?: number | null
 					player1_id?: string | null
 					player2_id?: string | null
@@ -291,6 +405,7 @@ export type Database = {
 					max_participants: number | null
 					pair_level_min: number | null
 					prize_places: number
+					round_deadline_days: number | null
 					rules: string | null
 					sets_to_win: number
 					starts_at: string | null
@@ -314,6 +429,7 @@ export type Database = {
 					max_participants?: number | null
 					pair_level_min?: number | null
 					prize_places?: number
+					round_deadline_days?: number | null
 					rules?: string | null
 					sets_to_win?: number
 					starts_at?: string | null
@@ -337,6 +453,7 @@ export type Database = {
 					max_participants?: number | null
 					pair_level_min?: number | null
 					prize_places?: number
+					round_deadline_days?: number | null
 					rules?: string | null
 					sets_to_win?: number
 					starts_at?: string | null
@@ -444,6 +561,18 @@ export type Database = {
 			}
 		}
 		Functions: {
+			propose_match_result: {
+				Args: { p_match_id: string; p_winner: string; p_score: string }
+				Returns: undefined
+			}
+			respond_match_result: {
+				Args: { p_match_id: string; p_accept: boolean }
+				Returns: undefined
+			}
+			run_deadline_notifications: {
+				Args: Record<PropertyKey, never>
+				Returns: number
+			}
 			submit_match_result: {
 				Args: { p_match_id: string; p_winner: string; p_score: string }
 				Returns: undefined
@@ -474,6 +603,8 @@ export type Database = {
 			gender_type: 'male' | 'female' | 'other'
 			match_stage: 'main' | 'lower' | 'group'
 			match_status: 'pending' | 'scheduled' | 'finished' | 'walkover'
+			notification_type: 'request' | 'info'
+			proposal_status: 'pending' | 'confirmed' | 'rejected'
 			tournament_format:
 				| 'elim_consolation'
 				| 'single_elim'

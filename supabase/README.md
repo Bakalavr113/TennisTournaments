@@ -8,3 +8,12 @@
   4. Вписати `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` у `.env.production`, зібрати `npm run build` (dev-збірка: `npm run build:dev`).
 
 Файли міграцій — дамп історії з dev (таблиця `supabase_migrations.schema_migrations`); застарілі версії RPC `submit_match_result` замінені маркерами, чинна версія — в останньому файлі.
+
+## Міграції після 26.08 (етап 2 роадмапу)
+
+`20260827090000_notifications_result_confirmation_schedule.sql` — повідомлення, підтвердження результатів, розклад, дедлайни.
+Застосувати на dev **і** prod: Supabase Dashboard → SQL Editor → вставити файл → Run (або `supabase db push`).
+Що змінюється в поведінці:
+- `submit_match_result` тепер лише для адмінів; гравці вносять результат через `propose_match_result`, суперник підтверджує `respond_match_result(match, true/false)`; відмова створює запит адміну.
+- Нагадування/прострочені дедлайни: `select public.run_deadline_notifications()` — раз на день. Якщо увімкнено `pg_cron`, job `deadline-notifications` (06:00 UTC) створюється автоматично; інакше викликати вручну або з зовнішнього cron.
+- Після міграції варто перегенерувати `src/lib/database.types.ts` (`supabase gen types typescript`), поточна версія відредагована вручну під ту ж схему.

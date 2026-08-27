@@ -46,6 +46,7 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 	const [levelMax, setLevelMax] = useState<number | null>(null)
 	const [pairLevelMin, setPairLevelMin] = useState('')
 	const [courts, setCourts] = useState('')
+	const [roundDeadlineDays, setRoundDeadlineDays] = useState('7')
 	const [rules, setRules] = useState('')
 	const [setsToWin, setSetsToWin] = useState<1 | 2 | 3>(2)
 	const [gamesPerSet, setGamesPerSet] = useState<4 | 6 | 8>(6)
@@ -84,6 +85,7 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 				level_max: discipline === 'singles' ? levelMax : null,
 				pair_level_min: discipline === 'doubles' && pairLevelMin ? Number(pairLevelMin) : null,
 				courts: startsAt && courts ? Number(courts) : null,
+				round_deadline_days: !startsAt && roundDeadlineDays ? Number(roundDeadlineDays) : null,
 				rules: rules.trim() || null,
 				sets_to_win: setsToWin,
 				games_per_set: gamesPerSet,
@@ -157,6 +159,18 @@ export function CreateTournamentForm({ onDone }: { onDone: () => void }) {
 						]}
 					/>
 				</div>
+				{/* multi-day (no date): players agree on times themselves; a per-round deadline keeps it moving */}
+				{!startsAt && (
+					<Input
+						label={t('adminT.roundDeadlineDays')}
+						type="number"
+						min={1}
+						max={60}
+						value={roundDeadlineDays}
+						onChange={(e) => setRoundDeadlineDays(e.target.value)}
+						hint={t('adminT.roundDeadlineHint')}
+					/>
+				)}
 			</div>
 
 			<RadioCards<Discipline>

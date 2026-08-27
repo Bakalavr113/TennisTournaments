@@ -3,6 +3,7 @@ import { Badge, Card, UserIcon } from '../../components/ui'
 import type { MatchRow } from '../../lib/bracket'
 import { groupStandings } from '../../lib/groups'
 import type { NameMap } from './Bracket'
+import type { ProposalMap } from './matchState'
 
 type Player = { user_id: string; group_no: number | null }
 
@@ -12,12 +13,14 @@ export function GroupsView({
 	names,
 	myId,
 	onMatchClick,
+	proposals = {},
 }: {
 	players: Player[]
 	matches: MatchRow[]
 	names: NameMap
 	myId?: string
 	onMatchClick?: (match: MatchRow) => void
+	proposals?: ProposalMap
 }) {
 	const { t } = useTranslation()
 	const groupNos = Array.from(
@@ -148,6 +151,11 @@ export function GroupsView({
 														]
 															.filter(Boolean)
 															.join(' · ')}
+														{proposals[m.id]?.status === 'pending' && (
+															<Badge tone="accent" className="ml-2 normal-case tracking-normal">
+																{t('result.pending')}
+															</Badge>
+														)}
 													</span>
 													<span
 														className={`truncate ${m.winner_id === m.player1_id ? 'font-semibold' : m.winner_id ? 'text-text-muted' : ''}`}

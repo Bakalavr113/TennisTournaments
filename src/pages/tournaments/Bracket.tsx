@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Tabs } from '../../components/ui'
+import { Badge, ClockIcon, Tabs } from '../../components/ui'
 import type { MatchRow } from '../../lib/bracket'
 import { roundLabelKey } from '../../lib/bracket'
+import type { ProposalMap } from './matchState'
 
 type Section = 'top' | 'bottom' | 'final'
 
@@ -50,11 +51,48 @@ function PlayerLine({
 	)
 }
 
+/** Footer of an open match card: awaiting confirmation · time & court · multi-day deadline. */
+function MatchMeta({
+	match,
+	pending,
+	overdue,
+	fmt,
+}: {
+	match: MatchRow
+	pending: boolean
+	overdue: boolean
+	fmt: (iso: string) => string
+}) {
+	const { t } = useTranslation()
+	const bits: string[] = []
+	if (match.scheduled_at) bits.push(fmt(match.scheduled_at))
+	if (match.court) bits.push(t('groups.court', { n: match.court }))
+	if (!pending && !match.deadline_at && bits.length === 0) return null
+	return (
+		<div className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-1 text-[11px] text-text-muted">
+			{bits.length > 0 && <span>{bits.join(' · ')}</span>}
+			{match.deadline_at && (
+				<span className={overdue ? 'font-medium text-danger' : ''}>
+					{t(overdue ? 'schedule.overdue' : 'schedule.deadlineShort', {
+						date: new Date(match.deadline_at).toLocaleDateString('uk-UA', {
+							day: 'numeric',
+							month: 'short',
+						}),
+					})}
+				</span>
+			)}
+			{pending && <Badge tone="accent">{t('result.pending')}</Badge>}
+		</div>
+	)
+}
+
 export function Bracket({
 	matches,
 	names,
 	myId,
 	onMatchClick,
+	onSchedule,
+	proposals = {},
 	stage = 'main',
 	placementFrom = null,
 }: {
@@ -63,6 +101,10 @@ export function Bracket({
 	myId?: string
 	/** admin: open result entry for a scheduled match */
 	onMatchClick?: (match: MatchRow) => void
+	/** admin: set time / court for a match that has both players */
+	onSchedule?: (match: MatchRow) => void
+	/** pending result proposals by match id (player entered, opponent has not confirmed yet) */
+	proposals?: ProposalMap
 	/** which bracket to draw */
 	stage?: 'main' | 'lower'
 	/** for lower brackets: the placement bracket («за N місце»); null = the single lower draw */
@@ -89,6 +131,14 @@ export function Bracket({
 	const rounds = Array.from(new Set(main.map((m) => m.round))).sort((a, b) => a - b)
 	// each round doubles the slot height so pair midpoints line up with the next round's card
 	const BASE = 104
+	const now = Date.now()
+	const fmt = (iso: string) =>
+		new Date(iso).toLocaleString('uk-UA', {
+			day: 'numeric',
+			month: 'short',
+			hour: '2-digit',
+			minute: '2-digit',
+		})
 
 	return (
 		<div className="flex flex-col gap-3">
@@ -188,7 +238,28 @@ export function Bracket({
 															{match.status === 'walkover' ? t('bracket.walkover') : match.score}
 														</div>
 													)}
+													{!finished && match.player1_id && match.player2_id && (
+														<MatchMeta
+															match={match}
+															pending={proposals[match.id]?.status === 'pending'}
+															overdue={
+																!!match.deadline_at && new Date(match.deadline_at).getTime() < now
+															}
+															fmt={fmt}
+														/>
+													)}
 												</Wrapper>
+												{onSchedule && !finished && match.player1_id && match.player2_id && (
+													<button
+														type="button"
+														aria-label={t('schedule.set')}
+														title={t('schedule.set')}
+														onClick={() => onSchedule(match)}
+														className="absolute -top-2 right-1 flex size-6 items-center justify-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-primary"
+													>
+														<ClockIcon size={12} />
+													</button>
+												)}
 											</div>
 										)
 									})}

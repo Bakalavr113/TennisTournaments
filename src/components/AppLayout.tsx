@@ -1,9 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../lib/auth'
+import { unreadCount, useNotifications } from '../lib/notifications'
 import { Spinner } from './ui'
 import {
 	ArchiveIcon,
+	BellIcon,
 	DotsIcon,
 	HelpIcon,
 	LogoutIcon,
@@ -34,6 +36,7 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 	{
 		labelKey: 'nav.groupCommunity',
 		items: [
+			{ to: '/notifications', key: 'nav.notifications', icon: BellIcon, access: 'user' },
 			{ to: '/players', key: 'nav.players', icon: UsersIcon, access: 'user' },
 			{ to: '/me', key: 'nav.profile', icon: UserIcon, access: 'user' },
 		],
@@ -68,7 +71,18 @@ function RailLabel({ children }: { children: string }) {
 	)
 }
 
-function SidebarLink({ item }: { item: NavItem }) {
+function CountBadge({ n, className = '' }: { n: number; className?: string }) {
+	if (n <= 0) return null
+	return (
+		<span
+			className={`pointer-events-none flex min-w-4.5 items-center justify-center rounded-full bg-clay px-1 text-[10px] font-bold leading-4.5 text-white ${className}`}
+		>
+			{n > 99 ? '99+' : n}
+		</span>
+	)
+}
+
+function SidebarLink({ item, badge = 0 }: { item: NavItem; badge?: number }) {
 	const { t } = useTranslation()
 	const Icon = item.icon
 	return (
@@ -83,14 +97,27 @@ function SidebarLink({ item }: { item: NavItem }) {
 				}`
 			}
 		>
-			<Icon size={19} className="shrink-0" />
+			<span className="relative shrink-0">
+				<Icon size={19} />
+				<CountBadge n={badge} className="absolute -top-1.5 -right-2" />
+			</span>
 			<RailLabel>{t(item.key)}</RailLabel>
 		</NavLink>
 	)
 }
 
 /** Icon-only tab: the selected one sits in a raised capsule (iOS 26 style). */
-function TabIcon({ to, label, icon: Icon }: { to: string; label: string; icon: NavItem['icon'] }) {
+function TabIcon({
+	to,
+	label,
+	icon: Icon,
+	badge = 0,
+}: {
+	to: string
+	label: string
+	icon: NavItem['icon']
+	badge?: number
+}) {
 	return (
 		<NavLink
 			to={to}
@@ -103,7 +130,10 @@ function TabIcon({ to, label, icon: Icon }: { to: string; label: string; icon: N
 				}`
 			}
 		>
-			<Icon size={22} />
+			<span className="relative">
+				<Icon size={22} />
+				<CountBadge n={badge} className="absolute -top-1.5 -right-2.5" />
+			</span>
 		</NavLink>
 	)
 }
@@ -112,6 +142,9 @@ export function AppLayout() {
 	const { t } = useTranslation()
 	const navigate = useNavigate()
 	const { session, sessionLoading, profile, profileLoading, profileComplete, signOut } = useAuth()
+	const notifications = useNotifications(!!session)
+	const unread = unreadCount(notifications.data?.rows)
+	const badgeFor = (to: string) => (to === '/notifications' ? unread : 0)
 
 	const groups = navGroups
 		.map((group) => ({
@@ -175,7 +208,7 @@ export function AppLayout() {
 								{t(group.labelKey)}
 							</p>
 							{group.items.map((item) => (
-								<SidebarLink key={item.to} item={item} />
+								<SidebarLink key={item.to} item={item} badge={badgeFor(item.to)} />
 							))}
 						</div>
 					))}
@@ -240,7 +273,13 @@ export function AppLayout() {
 			>
 				<div className="pointer-events-auto glass-strong flex items-center gap-1 rounded-full p-1.5 shadow-soft">
 					{mobileItems.map((item) => (
-						<TabIcon key={item.to} to={item.to} label={t(item.key)} icon={item.icon} />
+						<TabIcon
+							key={item.to}
+							to={item.to}
+							label={t(item.key)}
+							icon={item.icon}
+							badge={badgeFor(item.to)}
+						/>
 					))}
 					{!session && <TabIcon to="/login" label={t('nav.login')} icon={UserIcon} />}
 					<Link

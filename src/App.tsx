@@ -25,6 +25,9 @@ const ContactPage = lazy(() =>
 	import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })),
 )
 const FaqPage = lazy(() => import('./pages/FaqPage').then((m) => ({ default: m.FaqPage })))
+const NotificationsPage = lazy(() =>
+	import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+)
 const MorePage = lazy(() => import('./pages/MorePage').then((m) => ({ default: m.MorePage })))
 const OnboardingPage = lazy(() =>
 	import('./pages/OnboardingPage').then((m) => ({ default: m.OnboardingPage })),
@@ -75,6 +78,7 @@ export default function App() {
 									<Route path="more" element={<MorePage />} />
 									{/* members only */}
 									<Route element={<RequireAuth />}>
+										<Route path="notifications" element={<NotificationsPage />} />
 										<Route path="players" element={<PlayersPage />} />
 										<Route path="players/:id" element={<PlayerProfilePage />} />
 										<Route path="players/:id/:section" element={<ProfileSectionPage />} />
