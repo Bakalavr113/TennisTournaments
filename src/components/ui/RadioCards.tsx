@@ -1,3 +1,4 @@
+/** biome-ignore-all lint/a11y/useSemanticElements: styled card buttons form the radio group; native <input type=radio> can't carry the tooltip/description layout */
 import { Tooltip } from './Tooltip'
 
 export type RadioCardOption<T extends string | number> = {
@@ -39,7 +40,6 @@ export function RadioCards<T extends string | number>({
 			<div role="radiogroup" aria-label={label} className={`grid gap-2 ${gridCols[columns]}`}>
 				{options.map((option) => {
 					const selected = option.value === value
-					// biome-ignore lint/a11y/useSemanticElements: styled card buttons form the radio group; native inputs can't carry the tooltip/description layout
 					return (
 						<button
 							key={String(option.value)}
