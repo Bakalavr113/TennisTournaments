@@ -31,3 +31,8 @@ dist-ssr
 # PWA dev output, tooling artifacts
 dev-dist
 .playwright-mcp
+
+# playwright
+/test-results
+/playwright-report
+/blob-report

@@ -212,7 +212,12 @@ export function TournamentPage() {
 				if (error) throw error
 			}
 			const groups: Record<number, string[]> = {}
-			for (const a of assignments) if (a.group_no > 0) (groups[a.group_no] ??= []).push(a.user_id)
+			for (const a of assignments) {
+				if (a.group_no > 0) {
+					groups[a.group_no] = groups[a.group_no] ?? []
+					groups[a.group_no].push(a.user_id)
+				}
+			}
 			const matches = buildGroupMatches(id, groups, {
 				courts: tournament.courts ?? 1,
 				startsAt: tournament.starts_at ? new Date(tournament.starts_at) : null,

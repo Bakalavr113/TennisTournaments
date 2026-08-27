@@ -56,6 +56,7 @@ export function ScoreInput({
 				const isDecider = index === maxSets - 1 && setsToWin > 1
 				const tb = needsTiebreak(set, gamesPerSet)
 				return (
+					// biome-ignore lint/suspicious/noArrayIndexKey: sets are positional (1st, 2nd, decider) and never reorder
 					<div key={`set-${index}`} className="flex flex-col gap-1.5">
 						<div className="flex items-center gap-2">
 							<span className="w-14 shrink-0 text-xs font-medium text-text-muted">

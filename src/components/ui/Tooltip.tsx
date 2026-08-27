@@ -5,7 +5,9 @@ import { InfoIcon } from './icons'
 export function Tooltip({ text, children }: { text: string; children?: ReactNode }) {
 	return (
 		<span className="group/tip relative inline-flex">
+			{/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: exposes the tooltip text to screen readers on the focus target */}
 			<span
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so keyboard users can reveal the tooltip (may sit inside a button, so it can't be one itself)
 				tabIndex={0}
 				aria-label={text}
 				className="inline-flex cursor-help items-center text-text-muted outline-none focus-visible:text-primary"

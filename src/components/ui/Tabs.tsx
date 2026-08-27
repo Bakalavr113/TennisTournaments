@@ -17,6 +17,7 @@ export function Tabs<T extends string>({
 	const activeRef = useRef<HTMLButtonElement>(null)
 
 	// keep the selected tab in view when the strip scrolls
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `value` is the trigger — re-scroll whenever the active tab changes
 	useEffect(() => {
 		if (scrollable)
 			activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
