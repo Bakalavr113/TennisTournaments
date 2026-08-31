@@ -224,6 +224,8 @@ export type Database = {
 					deadline_reminded_at: string | null
 					group_no: number | null
 					id: string
+					level_max: number | null
+					level_min: number | null
 					loser_to_match_id: string | null
 					loser_to_slot: number | null
 					next_match_id: string | null
@@ -247,6 +249,8 @@ export type Database = {
 					deadline_reminded_at?: string | null
 					group_no?: number | null
 					id?: string
+					level_max?: number | null
+					level_min?: number | null
 					loser_to_match_id?: string | null
 					loser_to_slot?: number | null
 					next_match_id?: string | null
@@ -270,6 +274,8 @@ export type Database = {
 					deadline_reminded_at?: string | null
 					group_no?: number | null
 					id?: string
+					level_max?: number | null
+					level_min?: number | null
 					loser_to_match_id?: string | null
 					loser_to_slot?: number | null
 					next_match_id?: string | null
@@ -789,7 +795,10 @@ export type Database = {
 				}[]
 			}
 			cancel_friendly_match: { Args: { p_match_id: string }; Returns: undefined }
-			create_friendly_match: { Args: { p_opponent?: string }; Returns: string }
+			create_friendly_match: {
+				Args: { p_level_max?: number; p_level_min?: number; p_opponent?: string }
+				Returns: string
+			}
 			request_join_friendly: { Args: { p_match_id: string }; Returns: undefined }
 			respond_friendly_invite: {
 				Args: { p_accept: boolean; p_match_id: string }

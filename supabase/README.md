@@ -37,3 +37,7 @@
 ## Міграція 31.08 (M7 — згода і пошук суперника)
 
 `20260831140000_friendly_requests.sql` — виклик приймається суперником (`respond_friendly_invite`), відкритий матч «шукаю суперника» (`create_friendly_match()` без аргументу) + запити на приєднання з підтвердженням хоста (`request_join_friendly`/`respond_friendly_join`), таблиця `friendly_requests`, сповіщення `friendly_invite/friendly_join/friendly_accepted/friendly_declined` і `removed_from_tournament` (зняття з турніру не власною дією). Застосовано на dev, smoke пройшов.
+
+## Міграція 31.08 (M8 — фільтр рівня і вікно 72 год)
+
+`20260831150000_friendly_levels_and_deadline.sql` — `matches.level_min/level_max` для відкритих матчів (сервер не пускає гравця поза діапазоном), підтверджений товариський матч отримує `deadline_at = +72h`; daily job (`run_deadline_notifications`) нагадує за <24 год (`friendly_expiring`) і закриває матч без рахунку (`friendly_expired`, матч видаляється). Застосовано на dev, smoke пройшов.

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Badge, Button, Card, EmptyState, Spinner } from '../../components/ui'
+import { Badge, Button, Card, EmptyState, Modal, Select, Spinner } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import type { MatchRow } from '../../lib/bracket'
 import type { Database } from '../../lib/database.types'
@@ -299,6 +299,18 @@ export function FriendlyMatchesCard() {
 										</Button>
 									</span>
 								)}
+								{m.status === 'scheduled' && m.deadline_at && (
+									<span className="text-xs text-text-muted">
+										{t('friendly.scoreUntil', {
+											date: new Date(m.deadline_at).toLocaleString('uk-UA', {
+												day: 'numeric',
+												month: 'short',
+												hour: '2-digit',
+												minute: '2-digit',
+											}),
+										})}
+									</span>
+								)}
 								{m.status === 'scheduled' && !pending && (
 									<Button size="sm" variant="secondary" onClick={() => setResultMatch(m)}>
 										{t('result.propose')}
@@ -405,12 +417,21 @@ export function FriendlyPage() {
 	const invalidate = useInvalidateFriendly()
 	const canAct = !!session && profileComplete && !profile?.is_banned
 
+	const [seekOpen, setSeekOpen] = useState(false)
+	const [levelMin, setLevelMin] = useState('')
+	const [levelMax, setLevelMax] = useState('')
 	const seek = useMutation({
 		mutationFn: async () => {
-			const { error } = await supabase.rpc('create_friendly_match')
+			const { error } = await supabase.rpc('create_friendly_match', {
+				p_level_min: levelMin ? Number(levelMin) : undefined,
+				p_level_max: levelMax ? Number(levelMax) : undefined,
+			})
 			if (error) throw error
 		},
-		onSuccess: invalidate,
+		onSuccess: async () => {
+			setSeekOpen(false)
+			await invalidate()
+		},
 	})
 	const join = useMutation({
 		mutationFn: async (matchId: string) => {
@@ -431,12 +452,7 @@ export function FriendlyPage() {
 			<div className="flex flex-wrap items-center gap-3">
 				<h2 className="text-xl font-semibold">{t('friendly.title')}</h2>
 				{canAct && (
-					<Button
-						size="sm"
-						className="ml-auto"
-						loading={seek.isPending}
-						onClick={() => seek.mutate()}
-					>
+					<Button size="sm" className="ml-auto" onClick={() => setSeekOpen(true)}>
 						{t('friendly.seek')}
 					</Button>
 				)}
@@ -456,6 +472,10 @@ export function FriendlyPage() {
 					{rows.map((m) => {
 						const host = m.side1_id ? hosts[m.side1_id] : undefined
 						const mine = host?.user_id === myId
+						const myLevel = profile?.level_singles ?? null
+						const gated =
+							(m.level_min !== null || m.level_max !== null) &&
+							(myLevel === null || myLevel < (m.level_min ?? 1) || myLevel > (m.level_max ?? 7))
 						return (
 							<li key={m.id}>
 								<Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
@@ -467,11 +487,20 @@ export function FriendlyPage() {
 										</span>
 									)}
 									<span className="min-w-0 flex-1 truncate font-medium">{host?.name ?? '—'}</span>
+									{(m.level_min !== null || m.level_max !== null) && (
+										<Badge tone="neutral">
+											{t('friendly.levelBadge', {
+												range: `${m.level_min ?? 1}–${m.level_max ?? 7}`,
+											})}
+										</Badge>
+									)}
 									<span className="text-xs text-text-muted">{fmt(m.created_at)}</span>
 									{mine ? (
 										<Badge tone="primary">{t('friendly.yourSeek')}</Badge>
 									) : requested.has(m.id) ? (
 										<Badge tone="accent">{t('friendly.joinRequested')}</Badge>
+									) : gated ? (
+										<span className="text-xs text-text-muted">{t('friendly.levelBlocked')}</span>
 									) : canAct ? (
 										<Button
 											size="sm"
@@ -488,6 +517,52 @@ export function FriendlyPage() {
 					})}
 				</ul>
 			)}
+			<Modal
+				open={seekOpen}
+				onClose={() => setSeekOpen(false)}
+				title={t('friendly.seek')}
+				footer={
+					<>
+						<Button variant="secondary" onClick={() => setSeekOpen(false)}>
+							{t('settings.cancel')}
+						</Button>
+						<Button loading={seek.isPending} onClick={() => seek.mutate()}>
+							{t('friendly.seek')}
+						</Button>
+					</>
+				}
+			>
+				<div className="flex flex-col gap-3">
+					<p className="text-sm text-text-muted">{t('friendly.levelRange')}</p>
+					<div className="grid grid-cols-2 gap-3">
+						<Select<string>
+							aria-label="min"
+							value={levelMin}
+							onChange={setLevelMin}
+							options={[
+								{ value: '', label: t('friendly.levelAny') },
+								...Array.from({ length: 7 }, (_, i) => ({
+									value: String(i + 1),
+									label: `${t('filters.level')} ${i + 1}`,
+								})),
+							]}
+						/>
+						<Select<string>
+							aria-label="max"
+							value={levelMax}
+							onChange={setLevelMax}
+							options={[
+								{ value: '', label: t('friendly.levelAny') },
+								...Array.from({ length: 7 }, (_, i) => ({
+									value: String(i + 1),
+									label: `${t('filters.level')} ${i + 1}`,
+								})),
+							]}
+						/>
+					</div>
+					{seek.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
+				</div>
+			</Modal>
 		</section>
 	)
 }

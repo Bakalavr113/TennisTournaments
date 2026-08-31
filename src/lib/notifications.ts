@@ -20,6 +20,8 @@ export type NotificationKind =
 	| 'friendly_accepted'
 	| 'friendly_declined'
 	| 'removed_from_tournament'
+	| 'friendly_expiring'
+	| 'friendly_expired'
 
 export type NotificationPayload = {
 	winner_id?: string

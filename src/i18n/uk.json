@@ -242,7 +242,9 @@
 			"friendly_join": "{{by}} хоче приєднатися до вашого товариського матчу",
 			"friendly_accepted": "Товариський матч підтверджено ({{by}})",
 			"friendly_declined": "Відмова по товариському матчу ({{by}})",
-			"removed_from_tournament": "Вас знято з турніру «{{tournament}}»"
+			"removed_from_tournament": "Вас знято з турніру «{{tournament}}»",
+			"friendly_expiring": "Не забудьте внести рахунок товариського матчу — до {{when}}",
+			"friendly_expired": "Товариський матч закрито без рахунку (минуло 72 години)"
 		}
 	},
 	"result": {
@@ -525,6 +527,11 @@
 		"accept": "Прийняти",
 		"decline": "Відхилити",
 		"awaitingAccept": "Очікує підтвердження виклику",
-		"wantsToJoin": "{{name}} хоче зіграти з вами"
+		"wantsToJoin": "{{name}} хоче зіграти з вами",
+		"levelRange": "Рівень суперника",
+		"levelAny": "Будь-який",
+		"levelBadge": "рівень {{range}}",
+		"scoreUntil": "рахунок до {{date}}",
+		"levelBlocked": "Ваш рівень поза діапазоном"
 	}
 }
