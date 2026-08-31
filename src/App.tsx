@@ -28,6 +28,9 @@ const FaqPage = lazy(() => import('./pages/FaqPage').then((m) => ({ default: m.F
 const FriendlyPage = lazy(() =>
 	import('./pages/friendly/FriendlyPage').then((m) => ({ default: m.FriendlyPage })),
 )
+const ResetPasswordPage = lazy(() =>
+	import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+)
 const NotificationsPage = lazy(() =>
 	import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
 )
@@ -68,6 +71,7 @@ export default function App() {
 						<Suspense fallback={<PageFallback />}>
 							<Routes>
 								<Route path="login" element={<LoginPage />} />
+								<Route path="reset-password" element={<ResetPasswordPage />} />
 								<Route element={<RequireAuth />}>
 									<Route path="onboarding" element={<OnboardingPage />} />
 								</Route>

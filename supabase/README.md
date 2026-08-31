@@ -41,3 +41,11 @@
 ## Міграція 31.08 (M8 — фільтр рівня і вікно 72 год)
 
 `20260831150000_friendly_levels_and_deadline.sql` — `matches.level_min/level_max` для відкритих матчів (сервер не пускає гравця поза діапазоном), підтверджений товариський матч отримує `deadline_at = +72h`; daily job (`run_deadline_notifications`) нагадує за <24 год (`friendly_expiring`) і закриває матч без рахунку (`friendly_expired`, матч видаляється). Застосовано на dev, smoke пройшов.
+
+## Аутентифікація (етап 3, п.4)
+
+Логін тепер email+пароль (+ телефонний OTP як легасі-вхід для старих акаунтів). У Supabase Dashboard → Authentication:
+- **Email** provider: увімкнений за замовчуванням. Рекомендація: якщо не потрібне підтвердження пошти — вимкнути «Confirm email» (Providers → Email); UI обробляє обидва режими.
+- **Google**: додати Client ID/Secret (Providers → Google) — кнопка вже в UI, без ключів показує «тимчасово недоступний».
+- **Phone** provider лишити увімкненим: він потрібен і для легасі-входу, і для верифікації номера на онбордингу (`phone_change` OTP).
+- Site URL / Redirect URLs: додати прод-домен і `/reset-password`.

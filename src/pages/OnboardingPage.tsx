@@ -2,7 +2,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router'
-import { AvatarUpload, Button, Card, Input, RadioCards } from '../components/ui'
+import {
+	AvatarUpload,
+	Button,
+	Card,
+	Input,
+	OtpInput,
+	PhoneInput,
+	RadioCards,
+} from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 
@@ -19,6 +27,46 @@ export function OnboardingPage() {
 	const [levelSingles, setLevelSingles] = useState<number | null>(null)
 	const [levelDoubles, setLevelDoubles] = useState<number | null>(null)
 	const [submitted, setSubmitted] = useState(false)
+	// phone verification (once, for accounts created via email/Google)
+	const hasPhone = !!session?.user.phone
+	const [digits, setDigits] = useState('')
+	const [phoneCode, setPhoneCode] = useState('')
+	const [phoneStep, setPhoneStep] = useState<'input' | 'code' | 'done'>('input')
+	const [phoneBusy, setPhoneBusy] = useState(false)
+	const [phoneError, setPhoneError] = useState('')
+	const phoneVerified = hasPhone || phoneStep === 'done'
+
+	const sendPhoneCode = async () => {
+		if (digits.length !== 9) {
+			setPhoneError(t('auth.invalidPhone'))
+			return
+		}
+		setPhoneBusy(true)
+		setPhoneError('')
+		const { error } = await supabase.auth.updateUser({ phone: `+380${digits}` })
+		setPhoneBusy(false)
+		if (error) {
+			setPhoneError(t('auth.sendError'))
+			return
+		}
+		setPhoneCode('')
+		setPhoneStep('code')
+	}
+	const verifyPhoneCode = async (token: string) => {
+		setPhoneBusy(true)
+		setPhoneError('')
+		const { error } = await supabase.auth.verifyOtp({
+			phone: `+380${digits}`,
+			token,
+			type: 'phone_change',
+		})
+		setPhoneBusy(false)
+		if (error) {
+			setPhoneError(t('auth.invalidCode'))
+			return
+		}
+		setPhoneStep('done')
+	}
 
 	// prefill if profile is partially filled
 	useEffect(() => {
@@ -56,7 +104,8 @@ export function OnboardingPage() {
 
 	if (profileComplete && !save.isPending && !save.isSuccess) return <Navigate to="/" replace />
 
-	const valid = firstName.trim() && lastName.trim() && gender && levelSingles && levelDoubles
+	const valid =
+		firstName.trim() && lastName.trim() && gender && levelSingles && levelDoubles && phoneVerified
 
 	return (
 		<div className="flex min-h-dvh items-center justify-center bg-bg p-4">
@@ -120,6 +169,59 @@ export function OnboardingPage() {
 						error={submitted && !levelDoubles ? t('onboarding.required') : undefined}
 					/>
 					<p className="text-xs text-text-muted">{t('onboarding.levelHint')}</p>
+
+					{/* phone: entered once, verified by SMS; hidden when the account already has one */}
+					{!phoneVerified && (
+						<div className="flex flex-col gap-3 rounded-(--radius-md) border border-border p-3">
+							<p className="text-sm font-medium">{t('onboarding.phoneTitle')}</p>
+							<p className="text-xs text-text-muted">{t('onboarding.phoneHint')}</p>
+							{phoneStep === 'input' ? (
+								<div className="flex flex-col gap-2">
+									<PhoneInput
+										label={t('auth.phone')}
+										value={digits}
+										onChange={(v) => {
+											setDigits(v)
+											setPhoneError('')
+										}}
+										error={phoneError || (submitted ? t('onboarding.required') : undefined)}
+									/>
+									<Button
+										type="button"
+										variant="secondary"
+										loading={phoneBusy}
+										onClick={sendPhoneCode}
+									>
+										{t('auth.sendCode')}
+									</Button>
+								</div>
+							) : (
+								<div className="flex flex-col items-center gap-2">
+									<OtpInput
+										value={phoneCode}
+										onChange={(v) => {
+											setPhoneCode(v)
+											setPhoneError('')
+											if (v.length === 6) verifyPhoneCode(v)
+										}}
+										error={phoneError || undefined}
+										disabled={phoneBusy}
+									/>
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										onClick={() => setPhoneStep('input')}
+									>
+										{t('auth.changePhone')}
+									</Button>
+								</div>
+							)}
+						</div>
+					)}
+					{phoneVerified && !hasPhone && (
+						<p className="text-xs text-primary">{t('onboarding.phoneVerified')}</p>
+					)}
 
 					{save.isError && <p className="text-sm text-danger">{t('common.error')}</p>}
 

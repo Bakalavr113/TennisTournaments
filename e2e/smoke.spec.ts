@@ -24,9 +24,12 @@ test.describe('guest smoke', () => {
 		await expect(page).toHaveURL(/\/$/)
 	})
 
-	test('login page has phone input, send button and a back link', async ({ page }) => {
+	test('login page: email form by default, phone OTP behind a tab', async ({ page }) => {
 		await page.goto('/')
 		await page.goto('/login')
+		await expect(page.getByRole('button', { name: 'Увійти', exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: /Google/ })).toBeVisible()
+		await page.getByRole('tab', { name: 'Телефон' }).click()
 		await expect(page.getByRole('button', { name: 'Надіслати код' })).toBeVisible()
 		await expect(page.getByRole('button', { name: /Назад/ })).toBeVisible()
 		await page.getByRole('button', { name: /Назад/ }).click()
