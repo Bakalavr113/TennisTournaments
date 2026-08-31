@@ -5,6 +5,7 @@ import { Card, EmptyState, Spinner } from '../../components/ui'
 import type { MatchRecord } from '../../lib/analytics'
 import { useAuth } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
+import { ChallengeButton } from './FriendlyMatches'
 import { ProfileHeader } from './ProfileHeader'
 import { StatsTab } from './StatsTab'
 import { fmtDate, LOSS, WIN } from './useProfileData'
@@ -128,7 +129,10 @@ export function PlayerProfilePage() {
 			<Link to="/players" className="w-fit text-sm text-text-muted hover:text-text">
 				← {t('nav.players')}
 			</Link>
-			<ProfileHeader profile={profile} />
+			<ProfileHeader
+				profile={profile}
+				actions={!profile.is_banned ? <ChallengeButton opponentId={id} /> : undefined}
+			/>
 			{session && (
 				<HeadToHead me={session.user.id} other={id} otherName={profile.first_name ?? '—'} />
 			)}

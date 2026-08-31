@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { BackLink, SettingsIcon } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
+import { FriendlyMatchesCard } from './FriendlyMatches'
 import { ProfileHeader } from './ProfileHeader'
 import { StatsTab } from './StatsTab'
 
@@ -27,6 +28,7 @@ export function MyProfilePage() {
 					</Link>
 				}
 			/>
+			<FriendlyMatchesCard />
 			<StatsTab profile={profile} basePath="/me" />
 		</section>
 	)
