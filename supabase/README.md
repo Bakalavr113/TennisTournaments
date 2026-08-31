@@ -18,3 +18,10 @@
 - Нагадування/прострочені дедлайни: `select public.run_deadline_notifications()` — раз на день. Якщо увімкнено `pg_cron`, job `deadline-notifications` (06:00 UTC) створюється автоматично; інакше викликати вручну або з зовнішнього cron.
 - `20260827093000_enable_pg_cron_deadline_job.sql` — вмикає `pg_cron` і створює job. На dev застосовано 27.08.2026.
 - `src/lib/database.types.ts` звірено зі згенерованими типами після міграції — збігається.
+
+## Міграції 31.08 (participants, етапи M1–M2 з PLAN-participants.md)
+
+- `20260831100000_participants_core.sql` — `participants` + `participant_members`, бекфіл з `tournament_players`/`tournament_pairs`, односторонні sync-тригери (легасі → participants).
+- `20260831100500_matches_sides.sql` — `matches.side1_id/side2_id/winner_side_id`, бекфіл, двосторонній тригер-місток `player* ⇄ side*`.
+На dev застосовано 31.08.2026 (бекфіл звірено: 410 tp-рядків → 410 members, 396 сторін, розбіжностей 0). Прод — застосувати файли по черзі. Легасі-колонки і містки видаляються на етапі M5.
+- `20260831101000_rpc_participants.sql` (M3) — RPC на сторонах: `submit/propose/respond_match_result` приймають participant_id або user_id, `final_place` пишеться в `participants` (+дзеркало в `tournament_players`), просування по сітці через `side1/side2`, `get_opponent_contact` віддає всіх членів сторони-суперника, `side_members` → `members_of`. Тригер `match_sync_sides` перейменовано на `match_0_sync_sides` (має спрацьовувати до `match_set_deadline`).
