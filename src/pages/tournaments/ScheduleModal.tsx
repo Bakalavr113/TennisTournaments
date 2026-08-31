@@ -60,9 +60,9 @@ export function ScheduleModal({
 		>
 			<div className="flex flex-col gap-4">
 				<p className="text-sm">
-					<span className="font-medium">{names[match.player1_id ?? '']?.name ?? '—'}</span>
+					<span className="font-medium">{names[match.side1_id ?? '']?.name ?? '—'}</span>
 					<span className="text-text-muted"> vs </span>
-					<span className="font-medium">{names[match.player2_id ?? '']?.name ?? '—'}</span>
+					<span className="font-medium">{names[match.side2_id ?? '']?.name ?? '—'}</span>
 				</p>
 				<DateTimePicker
 					label={t('schedule.when')}

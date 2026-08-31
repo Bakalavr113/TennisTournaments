@@ -3,12 +3,12 @@ import type { NameMap } from '../pages/tournaments/Bracket'
 import type { MatchRow } from './bracket'
 
 export type ExportPlayer = {
-	user_id: string
+	/** participant (side) id — a player, a pair or a team */
+	id: string
 	seed: number | null
 	final_place: number | null
 	is_reserve: boolean | null
 	group_no: number | null
-	pair_id: string | null
 }
 
 export type ExportTournament = {
@@ -33,7 +33,6 @@ export type ExportLabels = {
 		seed: string
 		group: string
 		reserve: string
-		pair: string
 	}
 	matches: {
 		stage: string
@@ -71,13 +70,6 @@ export function buildTournamentWorkbook(
 ) {
 	const wb = utils.book_new()
 	const name = (id: string | null) => (id ? (names[id]?.name ?? '—') : '')
-	const pairLabel = (p: ExportPlayer) =>
-		p.pair_id
-			? players
-					.filter((x) => x.pair_id === p.pair_id)
-					.map((x) => name(x.user_id))
-					.join(' / ')
-			: ''
 
 	const info = [
 		[L.info.title, tournament.title],
@@ -99,19 +91,18 @@ export function buildTournamentWorkbook(
 		(a, b) =>
 			(a.final_place ?? 9999) - (b.final_place ?? 9999) ||
 			(a.seed ?? 9999) - (b.seed ?? 9999) ||
-			name(a.user_id).localeCompare(name(b.user_id), 'uk'),
+			name(a.id).localeCompare(name(b.id), 'uk'),
 	)
 	const playersSheet = utils.json_to_sheet(
 		sortedPlayers.map((p) => ({
 			[L.players.place]: p.final_place ?? '',
-			[L.players.player]: name(p.user_id),
+			[L.players.player]: name(p.id),
 			[L.players.seed]: p.seed ?? '',
 			[L.players.group]: p.group_no || '',
-			[L.players.pair]: pairLabel(p),
 			[L.players.reserve]: p.is_reserve ? L.yes : '',
 		})),
 	)
-	playersSheet['!cols'] = [{ wch: 8 }, { wch: 28 }, { wch: 7 }, { wch: 7 }, { wch: 40 }, { wch: 8 }]
+	playersSheet['!cols'] = [{ wch: 8 }, { wch: 40 }, { wch: 7 }, { wch: 7 }, { wch: 8 }]
 	utils.book_append_sheet(wb, playersSheet, L.sheets.players)
 
 	const bracketKey = (m: MatchRow) => `${m.stage}:${m.placement_from ?? ''}`
@@ -127,7 +118,7 @@ export function buildTournamentWorkbook(
 				? 1
 				: 2 + (m.placement_from ?? 0)
 	const sortedMatches = [...matches]
-		.filter((m) => m.player1_id || m.player2_id)
+		.filter((m) => m.side1_id || m.side2_id)
 		.sort(
 			(a, b) =>
 				stageOrder(a) - stageOrder(b) ||
@@ -148,10 +139,10 @@ export function buildTournamentWorkbook(
 				m.stage === 'group'
 					? m.round
 					: L.roundLabel(m.round, totalRounds[bracketKey(m)] ?? m.round),
-			[L.matches.player1]: name(m.player1_id),
-			[L.matches.player2]: name(m.player2_id),
+			[L.matches.player1]: name(m.side1_id),
+			[L.matches.player2]: name(m.side2_id),
 			[L.matches.score]: m.score ?? (m.status === 'walkover' ? 'w/o' : ''),
-			[L.matches.winner]: name(m.winner_id),
+			[L.matches.winner]: name(m.winner_side_id),
 			[L.matches.court]: m.court ?? '',
 			[L.matches.time]: fmtDate(m.scheduled_at),
 		})),

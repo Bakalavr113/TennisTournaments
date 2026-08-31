@@ -28,8 +28,8 @@ export function ResultModal({
 	const [sets, setSets] = useState<SetEntry[]>([emptySet()])
 	const [walkover, setWalkover] = useState(false)
 	const [woWinner, setWoWinner] = useState<0 | 1 | null>(null)
-	const p1 = match.player1_id ?? ''
-	const p2 = match.player2_id ?? ''
+	const p1 = match.side1_id ?? ''
+	const p2 = match.side2_id ?? ''
 	const scoreWinner = matchWinner(sets, gamesPerSet, setsToWin)
 	const winnerSide = walkover ? woWinner : scoreWinner
 

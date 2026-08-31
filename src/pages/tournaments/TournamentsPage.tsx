@@ -62,13 +62,14 @@ function FiltersBar({ f }: { f: ReturnType<typeof useListFilters> }) {
 async function loadCounts(ids: string[]) {
 	if (ids.length === 0) return {} as Record<string, number>
 	const { data, error } = await supabase
-		.from('tournament_players')
+		.from('participants')
 		.select('tournament_id, is_reserve')
 		.in('tournament_id', ids)
 	if (error) throw error
 	const counts: Record<string, number> = {}
 	for (const row of data ?? []) {
-		if (!row.is_reserve) counts[row.tournament_id] = (counts[row.tournament_id] ?? 0) + 1
+		if (row.is_reserve || !row.tournament_id) continue
+		counts[row.tournament_id] = (counts[row.tournament_id] ?? 0) + 1
 	}
 	return counts
 }

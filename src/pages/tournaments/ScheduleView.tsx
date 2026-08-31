@@ -30,7 +30,7 @@ export function ScheduleView({
 }) {
 	const { t } = useTranslation()
 	const playable = matches.filter(
-		(m) => m.player1_id && m.player2_id && (m.status === 'scheduled' || m.status === 'pending'),
+		(m) => m.side1_id && m.side2_id && (m.status === 'scheduled' || m.status === 'pending'),
 	)
 	const keyOf = (m: MatchRow) => (deadlines ? m.deadline_at : m.scheduled_at)
 	const withTime = playable
@@ -49,7 +49,7 @@ export function ScheduleView({
 		new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })
 
 	const row = (m: MatchRow) => {
-		const mine = !!myId && (m.player1_id === myId || m.player2_id === myId)
+		const mine = !!myId && (m.side1_id === myId || m.side2_id === myId)
 		const pending = proposals[m.id]?.status === 'pending'
 		const overdue = deadlines && !!m.deadline_at && new Date(m.deadline_at).getTime() < now
 		const clickable = m.status === 'scheduled' && !!onResult
@@ -65,9 +65,9 @@ export function ScheduleView({
 				</span>
 				{!deadlines && m.court && <Badge tone="neutral">{t('groups.court', { n: m.court })}</Badge>}
 				<span className="min-w-0 flex-1 truncate">
-					{names[m.player1_id ?? '']?.name ?? '—'}
+					{names[m.side1_id ?? '']?.name ?? '—'}
 					<span className="text-text-muted"> vs </span>
-					{names[m.player2_id ?? '']?.name ?? '—'}
+					{names[m.side2_id ?? '']?.name ?? '—'}
 				</span>
 				{m.stage === 'lower' && (
 					<span className="text-xs text-text-muted">

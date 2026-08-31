@@ -6,13 +6,16 @@ import { supabase } from '../../lib/supabase'
 import { AddPlayerModal } from './AddPlayerModal'
 import type { NameMap } from './Bracket'
 
+/** roster row: a participant (side) + the user behind it (singles: exactly one member) */
 export type Participant = {
+	/** participant (side) id */
+	id: string
+	/** the member — roster writes still target tournament_players until M5 */
 	user_id: string
 	seed: number | null
 	final_place: number | null
 	group_no: number | null
 	is_reserve: boolean
-	pair_id: string | null
 }
 
 function Avatar({ url, size = 8 }: { url: string | null | undefined; size?: 7 | 8 }) {

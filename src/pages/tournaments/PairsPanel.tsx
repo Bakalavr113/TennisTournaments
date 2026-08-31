@@ -2,53 +2,52 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge, Button, Card, Tooltip, UserIcon } from '../../components/ui'
+import { type MemberRow, membersOf, type ParticipantRow } from '../../lib/participants'
 import { supabase } from '../../lib/supabase'
 import { AddPlayerModal } from './AddPlayerModal'
 import type { NameMap } from './Bracket'
-import type { Participant } from './ParticipantsPanel'
 
 export type Pair = {
+	/** participant (side) id */
 	id: string
-	members: Participant[]
-	/** first registered member — represents the pair in matches */
-	captain: Participant
+	/** tournament_pairs id — pair writes still target the legacy tables until M5 */
+	legacyPairId: string | null
+	/** member user ids, captain first */
+	members: string[]
 	sum: number | null
+	seed: number | null
 	final_place: number | null
 	group_no: number | null
+	is_reserve: boolean
 }
 
-/** Group participants into pairs (captain = earliest registration). */
+/** Pairs = participants of the doubles roster (kind «pair»), with the pair level sum. */
 export function buildPairs(
-	players: Participant[],
-	order: string[],
+	participants: ParticipantRow[],
+	members: MemberRow[],
 	levels: Record<string, number | null | undefined>,
 ): Pair[] {
-	const byPair = new Map<string, Participant[]>()
-	for (const p of players) {
-		if (!p.pair_id) continue
-		const list = byPair.get(p.pair_id) ?? []
-		list.push(p)
-		byPair.set(p.pair_id, list)
-	}
-	const rank = (id: string) => order.indexOf(id)
-	return Array.from(byPair.entries())
-		.map(([id, members]) => {
-			const sorted = [...members].sort((a, b) => rank(a.user_id) - rank(b.user_id))
-			const lv = sorted.map((m) => levels[m.user_id])
+	return participants
+		.filter((p) => p.kind === 'pair')
+		.map((p) => {
+			const ms = membersOf(members, p.id).map((m) => m.user_id)
+			const lv = ms.map((u) => levels[u])
 			const sum =
-				sorted.length === 2 && lv.every((x) => x != null)
+				ms.length === 2 && lv.every((x) => x != null)
 					? lv.reduce((a, b) => (a ?? 0) + (b ?? 0), 0)
 					: null
 			return {
-				id,
-				members: sorted,
-				captain: sorted[0],
+				id: p.id,
+				legacyPairId: p.legacy_pair_id,
+				members: ms,
 				sum,
-				final_place: sorted[0].final_place,
-				group_no: sorted[0].group_no,
+				seed: p.seed,
+				final_place: p.final_place,
+				group_no: p.group_no,
+				is_reserve: p.is_reserve,
 			}
 		})
-		.sort((a, b) => rank(a.captain.user_id) - rank(b.captain.user_id))
+		.sort((a, b) => (a.final_place ?? 999) - (b.final_place ?? 999))
 }
 
 export function PairsPanel({
@@ -79,7 +78,7 @@ export function PairsPanel({
 	const invalidate = () =>
 		queryClient.invalidateQueries({ queryKey: ['tournaments'], exact: false })
 
-	const myPair = pairs.find((p) => p.members.some((m) => m.user_id === myId))
+	const myPair = pairs.find((p) => p.members.includes(myId ?? ''))
 	const complete = pairs.filter((p) => p.members.length === 2).length
 	const isFull = maxPairs !== null && complete >= maxPairs
 
@@ -163,90 +162,82 @@ export function PairsPanel({
 					<p className="text-sm text-text-muted">{t('common.empty')}</p>
 				) : (
 					<ul className="flex flex-col gap-2">
-						{[...pairs]
-							.sort((a, b) => (a.final_place ?? 999) - (b.final_place ?? 999))
-							.map((pair, index) => {
-								const conflict =
-									pairLevelMin !== null && pair.sum !== null && pair.sum < pairLevelMin
-								const mine = pair.members.some((m) => m.user_id === myId)
-								return (
-									<li
-										key={pair.id}
-										className={`flex items-center gap-3 rounded-(--radius-md) border px-3 py-2 text-sm ${
-											conflict ? 'border-danger/60 bg-danger/5' : 'border-border'
-										} ${mine ? 'bg-primary/5' : ''}`}
-									>
-										<span className="flex w-10 shrink-0 items-center gap-1 text-xs tabular-nums text-text-muted">
-											#{index + 1}
-											{conflict && (
-												<Tooltip text={t('pairs.conflict', { sum: pair.sum, min: pairLevelMin })} />
-											)}
-										</span>
-										<span className="flex min-w-0 flex-1 flex-col divide-y divide-border sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1 sm:divide-y-0">
-											{pair.members.map((m, i) => (
-												<span
-													key={m.user_id}
-													className="flex min-w-0 items-center gap-1.5 py-1 sm:py-0"
-												>
-													{i > 0 && <span className="hidden text-text-muted sm:inline">/</span>}
-													{names[m.user_id]?.avatar ? (
-														<img
-															src={names[m.user_id]?.avatar ?? ''}
-															alt=""
-															className="size-6 rounded-full object-cover"
-														/>
-													) : (
-														<span className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-text-muted">
-															<UserIcon size={12} />
-														</span>
-													)}
-													<span className="truncate font-medium">
-														{names[m.user_id]?.name ?? '—'}
+						{pairs.map((pair, index) => {
+							const conflict = pairLevelMin !== null && pair.sum !== null && pair.sum < pairLevelMin
+							const mine = pair.members.includes(myId ?? '')
+							return (
+								<li
+									key={pair.id}
+									className={`flex items-center gap-3 rounded-(--radius-md) border px-3 py-2 text-sm ${
+										conflict ? 'border-danger/60 bg-danger/5' : 'border-border'
+									} ${mine ? 'bg-primary/5' : ''}`}
+								>
+									<span className="flex w-10 shrink-0 items-center gap-1 text-xs tabular-nums text-text-muted">
+										#{index + 1}
+										{conflict && (
+											<Tooltip text={t('pairs.conflict', { sum: pair.sum, min: pairLevelMin })} />
+										)}
+									</span>
+									<span className="flex min-w-0 flex-1 flex-col divide-y divide-border sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1 sm:divide-y-0">
+										{pair.members.map((uid, i) => (
+											<span key={uid} className="flex min-w-0 items-center gap-1.5 py-1 sm:py-0">
+												{i > 0 && <span className="hidden text-text-muted sm:inline">/</span>}
+												{names[uid]?.avatar ? (
+													<img
+														src={names[uid]?.avatar ?? ''}
+														alt=""
+														className="size-6 rounded-full object-cover"
+													/>
+												) : (
+													<span className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-text-muted">
+														<UserIcon size={12} />
 													</span>
-												</span>
-											))}
-											{pair.members.length < 2 && (
-												<span className="text-xs text-text-muted italic">
-													{t('pairs.needsPartner')}
-												</span>
-											)}
-										</span>
-										{pair.sum !== null && (
-											<Badge tone={conflict ? 'danger' : 'primary'}>Σ {pair.sum}</Badge>
+												)}
+												<span className="truncate font-medium">{names[uid]?.name ?? '—'}</span>
+											</span>
+										))}
+										{pair.members.length < 2 && (
+											<span className="text-xs text-text-muted italic">
+												{t('pairs.needsPartner')}
+											</span>
 										)}
-										{pair.final_place !== null && (
-											<Badge tone={pair.final_place <= 3 ? 'gold' : 'neutral'}>
-												{t('bracket.place', { n: pair.final_place })}
-											</Badge>
-										)}
-										{pair.group_no !== null && pair.group_no > 0 && (
-											<Badge tone="neutral">{t('groups.group', { n: pair.group_no })}</Badge>
-										)}
-										{mine && <Badge tone="primary">{t('tournament.you')}</Badge>}
-										{registrationOpen && canRegister && !myPair && pair.members.length < 2 && (
-											<Button
-												size="sm"
-												variant="secondary"
-												loading={busy}
-												onClick={() => join.mutate(pair.id)}
-											>
-												+ {t('pairs.join')}
-											</Button>
-										)}
-										{isAdmin && registrationOpen && (
-											<button
-												type="button"
-												aria-label={t('participants.remove')}
-												title={t('participants.remove')}
-												onClick={() => removePair.mutate(pair.id)}
-												className="flex size-8 items-center justify-center rounded-(--radius-sm) text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
-											>
-												✕
-											</button>
-										)}
-									</li>
-								)
-							})}
+									</span>
+									{pair.sum !== null && (
+										<Badge tone={conflict ? 'danger' : 'primary'}>Σ {pair.sum}</Badge>
+									)}
+									{pair.final_place !== null && (
+										<Badge tone={pair.final_place <= 3 ? 'gold' : 'neutral'}>
+											{t('bracket.place', { n: pair.final_place })}
+										</Badge>
+									)}
+									{pair.group_no !== null && pair.group_no > 0 && (
+										<Badge tone="neutral">{t('groups.group', { n: pair.group_no })}</Badge>
+									)}
+									{mine && <Badge tone="primary">{t('tournament.you')}</Badge>}
+									{registrationOpen && canRegister && !myPair && pair.members.length < 2 && (
+										<Button
+											size="sm"
+											variant="secondary"
+											loading={busy}
+											onClick={() => join.mutate(pair.id)}
+										>
+											+ {t('pairs.join')}
+										</Button>
+									)}
+									{isAdmin && registrationOpen && (
+										<button
+											type="button"
+											aria-label={t('participants.remove')}
+											title={t('participants.remove')}
+											onClick={() => pair.legacyPairId && removePair.mutate(pair.legacyPairId)}
+											className="flex size-8 items-center justify-center rounded-(--radius-sm) text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+										>
+											✕
+										</button>
+									)}
+								</li>
+							)
+						})}
 					</ul>
 				)}
 				{(newPair.isError || join.isError || leave.isError || removePair.isError) && (
@@ -256,7 +247,7 @@ export function PairsPanel({
 			{adding && (
 				<AddPlayerModal
 					tournamentId={tournamentId}
-					excludeIds={pairs.flatMap((p) => p.members.map((m) => m.user_id))}
+					excludeIds={pairs.flatMap((p) => p.members)}
 					doubles
 					onClose={() => setAdding(false)}
 				/>

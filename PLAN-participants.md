@@ -94,9 +94,16 @@ alter table public.matches
 - `run_deadline_notifications` — notify по members обох сторін.
 Реалізовано без обгорток: сигнатури НЕ мінялись — `p_winner` приймає participant_id АБО (легасі) user_id члена сторони (`private.side_of` нормалізує; колізія неможлива — різні простори uuid). `match_result_proposals.winner_id` до M4 зберігає user_id (капітана сторони-переможця), щоб старий UI показував імʼя. Reserve-тригери лишились на tournament_players до M4 (реєстрація ще пише легасі; синхронізація містком).
 
-### M4 — фронт (див. §3), потім:
+### M4 — фронт (див. §3) ☑ 31.08, потім:
+Реалізовані відступи від §3 (свідомі, до M5):
+- **читання** скрізь на participants/members (`useTournament`, сітки, групи, розклад, подіум, експорт, лічильники списку турнірів), matches — на `side1/side2/winner_side_id`; `myCaptainId` → `myParticipantId`;
+- **записи ростеру лишились на легасі-таблицях** (реєстрація, пари, seed, remove — `tournament_players`/`tournament_pairs`): місток M1 синхронізує, reserve-тригери працюють. Переїзд записів + `register_participant` RPC — у M5;
+- `proposals.winner_id` досі user id капітана → у UI хелпер `sideNameOfUser`;
+- `buildPairs` тепер з participants (`kind='pair'`), `Pair.legacyPairId` — для записів;
+- бонус: `max_participants`/лічильники для парних тепер рахують СТОРОНИ (без ×2).
 
 ### M5 — cleanup (`drop_legacy_players.sql`)
+Додатково до списку нижче: переїзд ЗАПИСІВ ростеру на participants (реєстрація/пари/seed/remove + RPC `register_participant`), reserve-тригери на participants, `proposals.winner_id` → side id, `useProfileData` (історія по гравцю) → через `participant_members`.
 - переписати analytics-в'юхи (`user_stats`, `user_awards`, `user_stats_monthly`, `user_stats_by_level`,
   `user_recent_matches`) через `participant_members` — статистика лишається ПО ГРАВЦЯХ,
   просто join через members (парні матчі нарешті рахуються обом гравцям, зараз — тільки капітанам ✔ бонус);
@@ -111,7 +118,7 @@ alter table public.matches
 
 ## 3. Перенос фронту по файлах (порядок = порядок роботи)
 
-**Крок 0.** `npx supabase gen types` → `src/lib/database.types.ts` (після M2).
+**Крок 0.** ☑ `npx supabase gen types` → `src/lib/database.types.ts` (після M2).
 
 **lib (спочатку — все інше сипеться від типів):**
 | Файл | Зміни |

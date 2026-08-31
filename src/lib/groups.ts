@@ -1,21 +1,21 @@
-import { type DrawPlayer, type MatchInsert, type MatchRow, rankOrder } from './bracket'
+import { type DrawSide, type MatchInsert, type MatchRow, rankOrder } from './bracket'
 
 /**
  * Snake-distribute ranked players into groups; the first `remainder` (strongest) get a «плюс» (group 0).
  * Strict ranking (seeds → level) so that seeds land one per group and «плюс» goes to the seeds
  * in seed order (club rule: at most one seed per group, seeds ≤ number of groups — enforced in UI).
  */
-export function assignGroups(players: DrawPlayer[], groupSize: number) {
+export function assignGroups(players: DrawSide[], groupSize: number) {
 	const ranked = rankOrder(players)
 	const groupCount = Math.max(1, Math.floor(ranked.length / groupSize))
 	const remainder = ranked.length - groupCount * groupSize
-	const byes = ranked.slice(0, remainder).map((p) => ({ user_id: p.user_id, group_no: 0 }))
+	const byes = ranked.slice(0, remainder).map((p) => ({ id: p.id, group_no: 0 }))
 	const rest = ranked.slice(remainder)
 	const assignments = rest.map((p, i) => {
 		const row = Math.floor(i / groupCount)
 		const col = i % groupCount
 		const group = row % 2 === 0 ? col + 1 : groupCount - col // snake for balance
-		return { user_id: p.user_id, group_no: group }
+		return { id: p.id, group_no: group }
 	})
 	return { assignments: [...byes, ...assignments], groupCount, byes: byes.length }
 }
@@ -94,8 +94,8 @@ export function buildGroupMatches(
 					group_no: g,
 					round: round + 1,
 					position: matches.length,
-					player1_id: a,
-					player2_id: b,
+					side1_id: a,
+					side2_id: b,
 					status: 'scheduled',
 					court,
 					scheduled_at: scheduledAt,
@@ -125,7 +125,7 @@ export function parseScore(score: string | null | undefined) {
 }
 
 export type Standing = {
-	user_id: string
+	id: string
 	played: number
 	wins: number
 	losses: number
@@ -149,7 +149,7 @@ export function groupStandings(ids: string[], matches: MatchRow[]): Standing[] {
 		ids.map((id) => [
 			id,
 			{
-				user_id: id,
+				id: id,
 				played: 0,
 				wins: 0,
 				losses: 0,
@@ -163,11 +163,11 @@ export function groupStandings(ids: string[], matches: MatchRow[]): Standing[] {
 		]),
 	)
 	const finished = matches.filter(
-		(m) => m.winner_id && (m.status === 'finished' || m.status === 'walkover'),
+		(m) => m.winner_side_id && (m.status === 'finished' || m.status === 'walkover'),
 	)
 	for (const m of finished) {
-		const winner = m.winner_id as string
-		const loser = m.player1_id === winner ? m.player2_id : m.player1_id
+		const winner = m.winner_side_id as string
+		const loser = m.side1_id === winner ? m.side2_id : m.side1_id
 		if (!loser || !table[winner] || !table[loser]) continue
 		const { sets, games } = parseScore(m.score)
 		table[winner].played += 1
@@ -191,11 +191,11 @@ export function groupStandings(ids: string[], matches: MatchRow[]): Standing[] {
 	const headToHead = (a: Standing, b: Standing) => {
 		const m = finished.find(
 			(x) =>
-				(x.player1_id === a.user_id && x.player2_id === b.user_id) ||
-				(x.player1_id === b.user_id && x.player2_id === a.user_id),
+				(x.side1_id === a.id && x.side2_id === b.id) ||
+				(x.side1_id === b.id && x.side2_id === a.id),
 		)
 		if (!m) return 0
-		return m.winner_id === a.user_id ? -1 : 1
+		return m.winner_side_id === a.id ? -1 : 1
 	}
 	const pct = (won: number, lost: number) => (won + lost === 0 ? 0 : won / (won + lost))
 

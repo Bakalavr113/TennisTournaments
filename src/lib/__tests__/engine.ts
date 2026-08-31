@@ -15,13 +15,12 @@ export function applyResult(state: State, matchId: string, winner: string): void
 	const m = byId(ms, matchId)
 	if (!m) throw new Error('match not found')
 	if (m.status !== 'scheduled') throw new Error(`match ${matchId} not open (${m.status})`)
-	if (winner !== m.player1_id && winner !== m.player2_id)
-		throw new Error('winner must play the match')
-	m.winner_id = winner
+	if (winner !== m.side1_id && winner !== m.side2_id) throw new Error('winner must play the match')
+	m.winner_side_id = winner
 	m.status = 'finished'
 	if (m.stage === 'group') return
 
-	const loser = winner === m.player1_id ? (m.player2_id as string) : (m.player1_id as string)
+	const loser = winner === m.side1_id ? (m.side2_id as string) : (m.side1_id as string)
 	const sameBracket = (x: M) =>
 		x.stage === m.stage && (x.placement_from ?? null) === (m.placement_from ?? null)
 	const totalRounds = Math.max(...ms.filter(sameBracket).map((x) => x.round ?? 1))
@@ -34,27 +33,27 @@ export function applyResult(state: State, matchId: string, winner: string): void
 		if (!cur) throw new Error('dangling loser_to')
 		if (cur.status !== 'pending')
 			throw new Error(`loser delivered into a closed match ${cur.id} (${cur.status})`)
-		if (m.loser_to_slot === 0) cur.player1_id = loser
-		else cur.player2_id = loser
+		if (m.loser_to_slot === 0) cur.side1_id = loser
+		else cur.side2_id = loser
 		// who else will ever arrive here: direct drops + placement matches below that will deliver a winner
 		const incoming =
 			ms.filter((x) => x.loser_to_match_id === cur.id).length +
-			ms.filter((x) => x.next_match_id === cur.id && (x.status !== 'walkover' || x.winner_id))
+			ms.filter((x) => x.next_match_id === cur.id && (x.status !== 'walkover' || x.winner_side_id))
 				.length
 		if (incoming === 1) {
-			cur.winner_id = loser
+			cur.winner_side_id = loser
 			cur.status = 'walkover'
 			if (cur.next_match_id) {
 				const nxt = byId(ms, cur.next_match_id) as M
 				if (nxt.status !== 'pending')
 					throw new Error(`walkover delivered into a closed match ${nxt.id}`)
-				if ((cur.position ?? 0) % 2 === 0) nxt.player1_id = loser
-				else nxt.player2_id = loser
-				if (nxt.player1_id && nxt.player2_id) nxt.status = 'scheduled'
+				if ((cur.position ?? 0) % 2 === 0) nxt.side1_id = loser
+				else nxt.side2_id = loser
+				if (nxt.side1_id && nxt.side2_id) nxt.status = 'scheduled'
 			} else {
 				state.places[loser] = cur.placement_from as number
 			}
-		} else if (cur.player1_id && cur.player2_id) {
+		} else if (cur.side1_id && cur.side2_id) {
 			cur.status = 'scheduled'
 		}
 	} else {
@@ -65,14 +64,14 @@ export function applyResult(state: State, matchId: string, winner: string): void
 		const nxt = byId(ms, m.next_match_id) as M
 		if (nxt.status !== 'pending')
 			throw new Error(`winner delivered into a closed match ${nxt.id} (${nxt.status})`)
-		if ((m.position ?? 0) % 2 === 0) nxt.player1_id = winner
-		else nxt.player2_id = winner
-		if (nxt.player1_id && nxt.player2_id) nxt.status = 'scheduled'
+		if ((m.position ?? 0) % 2 === 0) nxt.side1_id = winner
+		else nxt.side2_id = winner
+		if (nxt.side1_id && nxt.side2_id) nxt.status = 'scheduled'
 		return
 	}
 	state.places[winner] = offset + 1
 	const openFinals = ms.some(
-		(x) => x.stage !== 'group' && !x.next_match_id && x.id !== m.id && !x.winner_id,
+		(x) => x.stage !== 'group' && !x.next_match_id && x.id !== m.id && !x.winner_side_id,
 	)
 	if (!openFinals) state.finished = true
 }
@@ -80,13 +79,9 @@ export function applyResult(state: State, matchId: string, winner: string): void
 /** Play every scheduled match with a deterministic-ish random winner until nothing is left. */
 export function playOut(state: State, rnd: () => number = Math.random) {
 	for (let guard = 0; guard < 10_000; guard++) {
-		const open = state.matches.find((x) => x.status === 'scheduled' && x.player1_id && x.player2_id)
+		const open = state.matches.find((x) => x.status === 'scheduled' && x.side1_id && x.side2_id)
 		if (!open) return
-		applyResult(
-			state,
-			open.id,
-			rnd() < 0.5 ? (open.player1_id as string) : (open.player2_id as string),
-		)
+		applyResult(state, open.id, rnd() < 0.5 ? (open.side1_id as string) : (open.side2_id as string))
 	}
 	throw new Error('playOut did not converge')
 }

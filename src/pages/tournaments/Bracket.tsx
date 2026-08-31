@@ -177,9 +177,9 @@ export function Bracket({
 										// structural bye of a placement bracket: nobody plays here, nothing to show
 										const emptyBye =
 											match.status === 'walkover' &&
-											!match.player1_id &&
-											!match.player2_id &&
-											!match.winner_id
+											!match.side1_id &&
+											!match.side2_id &&
+											!match.winner_side_id
 										const Wrapper = clickable ? 'button' : 'div'
 										return (
 											<div
@@ -217,19 +217,23 @@ export function Bracket({
 													} ${emptyBye ? 'opacity-40' : ''}`}
 												>
 													<PlayerLine
-														id={match.player1_id}
+														id={match.side1_id}
 														names={names}
-														isWinner={!!match.winner_id && match.winner_id === match.player1_id}
-														isMe={!!myId && match.player1_id === myId}
+														isWinner={
+															!!match.winner_side_id && match.winner_side_id === match.side1_id
+														}
+														isMe={!!myId && match.side1_id === myId}
 														finished={finished}
 														empty={emptyBye}
 													/>
 													<div className="mx-3 border-t border-border" />
 													<PlayerLine
-														id={match.player2_id}
+														id={match.side2_id}
 														names={names}
-														isWinner={!!match.winner_id && match.winner_id === match.player2_id}
-														isMe={!!myId && match.player2_id === myId}
+														isWinner={
+															!!match.winner_side_id && match.winner_side_id === match.side2_id
+														}
+														isMe={!!myId && match.side2_id === myId}
 														finished={finished}
 														empty={emptyBye}
 													/>
@@ -238,7 +242,7 @@ export function Bracket({
 															{match.status === 'walkover' ? t('bracket.walkover') : match.score}
 														</div>
 													)}
-													{!finished && match.player1_id && match.player2_id && (
+													{!finished && match.side1_id && match.side2_id && (
 														<MatchMeta
 															match={match}
 															pending={proposals[match.id]?.status === 'pending'}
@@ -249,7 +253,7 @@ export function Bracket({
 														/>
 													)}
 												</Wrapper>
-												{onSchedule && !finished && match.player1_id && match.player2_id && (
+												{onSchedule && !finished && match.side1_id && match.side2_id && (
 													<button
 														type="button"
 														aria-label={t('schedule.set')}

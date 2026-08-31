@@ -17,7 +17,7 @@ import {
 } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import {
-	type DrawPlayer,
+	type DrawSide,
 	generateConsolationDraw,
 	generateSingleElimDraw,
 	type MatchRow,
@@ -29,6 +29,7 @@ import { downloadIcs, googleCalendarUrl } from '../../lib/calendar'
 import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
 import { assignGroups, buildGroupMatches, groupStandings } from '../../lib/groups'
 import { useRespondResult } from '../../lib/notifications'
+import { buildSideNames, membersOf, participantOfUser } from '../../lib/participants'
 import { supabase } from '../../lib/supabase'
 import { Bracket, type NameMap } from './Bracket'
 import { GroupsView } from './GroupsView'
@@ -48,27 +49,36 @@ function useTournament(id: string, withLevels: boolean) {
 	return useQuery({
 		queryKey: ['tournaments', 'detail', id, withLevels],
 		queryFn: async () => {
-			const [tournamentRes, playersRes, matchesRes, proposalsRes] = await Promise.all([
-				supabase.from('tournaments').select('*').eq('id', id).maybeSingle(),
-				supabase
-					.from('tournament_players')
-					.select('user_id, seed, registered_at, final_place, is_reserve, group_no, pair_id')
-					.eq('tournament_id', id)
-					.order('registered_at'),
-				supabase
-					.from('matches')
-					.select('*')
-					.eq('tournament_id', id)
-					.order('round')
-					.order('position'),
-				supabase.from('match_result_proposals').select('*').eq('tournament_id', id),
-			])
+			const [tournamentRes, participantsRes, membersRes, matchesRes, proposalsRes] =
+				await Promise.all([
+					supabase.from('tournaments').select('*').eq('id', id).maybeSingle(),
+					supabase
+						.from('participants')
+						.select(
+							'id, kind, name, seed, final_place, is_reserve, group_no, registered_at, legacy_pair_id',
+						)
+						.eq('tournament_id', id)
+						.order('registered_at'),
+					supabase
+						.from('participant_members')
+						.select('participant_id, user_id, role')
+						.eq('tournament_id', id),
+					supabase
+						.from('matches')
+						.select('*')
+						.eq('tournament_id', id)
+						.order('round')
+						.order('position'),
+					supabase.from('match_result_proposals').select('*').eq('tournament_id', id),
+				])
 			if (tournamentRes.error) throw tournamentRes.error
-			if (playersRes.error) throw playersRes.error
+			if (participantsRes.error) throw participantsRes.error
+			if (membersRes.error) throw membersRes.error
 			if (matchesRes.error) throw matchesRes.error
-			const players = playersRes.data ?? []
-			const ids = players.map((p) => p.user_id)
-			let names: NameMap = {}
+			const participants = participantsRes.data ?? []
+			const members = membersRes.data ?? []
+			const ids = Array.from(new Set(members.map((m) => m.user_id)))
+			let userNames: NameMap = {}
 			let levels: Record<string, { singles: number | null; doubles: number | null }> = {}
 			if (ids.length > 0) {
 				const { data: nameRows, error } = await supabase
@@ -76,7 +86,7 @@ function useTournament(id: string, withLevels: boolean) {
 					.select('*')
 					.in('id', ids)
 				if (error) throw error
-				names = Object.fromEntries(
+				userNames = Object.fromEntries(
 					(nameRows ?? []).map((n) => [
 						n.id as string,
 						{
@@ -101,9 +111,12 @@ function useTournament(id: string, withLevels: boolean) {
 			)
 			return {
 				tournament: tournamentRes.data,
-				players,
+				participants,
+				members,
 				matches: matchesRes.data ?? [],
-				names,
+				// names is keyed by SIDE (participant id) — what brackets and matches show
+				names: buildSideNames(participants, members, userNames),
+				userNames,
 				levels,
 				proposals,
 			}
@@ -113,11 +126,11 @@ function useTournament(id: string, withLevels: boolean) {
 
 type Tournament = NonNullable<ReturnType<typeof useTournament>['data']>['tournament']
 
-/** pending proposal on my open match, if any */
+/** pending proposal on my open match, if any (me = my participant id) */
 function myNextMatchProposal(matches: MatchRow[], proposals: ProposalMap, me?: string) {
 	if (!me) return null
 	const m = matches.find(
-		(x) => x.status === 'scheduled' && (x.player1_id === me || x.player2_id === me),
+		(x) => x.status === 'scheduled' && (x.side1_id === me || x.side2_id === me),
 	)
 	const pr = m ? proposals[m.id] : undefined
 	return pr && pr.status === 'pending' ? { match: m as MatchRow, proposal: pr } : null
@@ -171,26 +184,30 @@ export function TournamentPage() {
 		tournament?.format === 'elim_consolation' ||
 		!!(tournament?.format_config as { placement_matches?: boolean } | null)?.placement_matches
 
-	/** Entities that play: players (singles) or pair captains (doubles), with fair-placement level. */
-	const drawEntities = (): DrawPlayer[] => {
-		const tournament = data?.tournament
-		const main = (data?.players ?? []).filter((p) => !p.is_reserve)
+	/** Sides that play: singles players or complete pairs, with fair-placement level. */
+	const drawEntities = (): DrawSide[] => {
+		const doubles = data?.tournament?.discipline === 'doubles'
+		const members = data?.members ?? []
 		const levels = data?.levels ?? {}
-		if (tournament?.discipline === 'doubles') {
-			const order = (data?.players ?? []).map((p) => p.user_id)
-			return buildPairs(
-				main,
-				order,
-				Object.fromEntries(main.map((p) => [p.user_id, levels[p.user_id]?.doubles])),
-			)
-				.filter((pair) => pair.members.length === 2)
-				.map((pair) => ({
-					user_id: pair.captain.user_id,
-					seed: pair.captain.seed,
-					level: pair.sum,
-				}))
-		}
-		return main.map((p) => ({ ...p, level: levels[p.user_id]?.singles }))
+		return (data?.participants ?? [])
+			.filter((p) => !p.is_reserve)
+			.flatMap((p) => {
+				const ms = membersOf(members, p.id)
+				if (doubles) {
+					if (ms.length !== 2) return [] // a pair still waiting for a partner does not play
+					const lv = ms.map((m) => levels[m.user_id]?.doubles)
+					return [
+						{
+							id: p.id,
+							seed: p.seed,
+							level: lv.every((x) => x != null)
+								? lv.reduce((a, b) => (a ?? 0) + (b ?? 0), 0)
+								: null,
+						},
+					]
+				}
+				return [{ id: p.id, seed: p.seed, level: levels[ms[0]?.user_id ?? '']?.singles }]
+			})
 	}
 
 	/** classic / consolation: one (or two) brackets straight away */
@@ -225,20 +242,17 @@ export function TournamentPage() {
 			const entities = drawEntities()
 			const { assignments } = assignGroups(entities, groupSizeOf(tournament))
 			for (const a of assignments) {
-				// doubles: both pair members carry the group number
-				const pairId = (data?.players ?? []).find((p) => p.user_id === a.user_id)?.pair_id
-				const q = supabase
-					.from('tournament_players')
+				const { error } = await supabase
+					.from('participants')
 					.update({ group_no: a.group_no })
-					.eq('tournament_id', id)
-				const { error } = pairId ? await q.eq('pair_id', pairId) : await q.eq('user_id', a.user_id)
+					.eq('id', a.id)
 				if (error) throw error
 			}
 			const groups: Record<number, string[]> = {}
 			for (const a of assignments) {
 				if (a.group_no > 0) {
 					groups[a.group_no] = groups[a.group_no] ?? []
-					groups[a.group_no].push(a.user_id)
+					groups[a.group_no].push(a.id)
 				}
 			}
 			const matches = buildGroupMatches(id, groups, {
@@ -263,26 +277,25 @@ export function TournamentPage() {
 	/** groups format, step 2 */
 	const generateBrackets = useMutation({
 		mutationFn: async () => {
-			const players = (data?.players ?? []).filter((p) => !p.is_reserve)
+			const parts = (data?.participants ?? []).filter((p) => !p.is_reserve)
 			const groupMatches = (data?.matches ?? []).filter((m) => m.stage === 'group')
 			const entities = drawEntities()
 			const groupOf: Record<string, number | null> = Object.fromEntries(
-				players.map((p) => [p.user_id, p.group_no]),
+				parts.map((p) => [p.id, p.group_no]),
 			)
-			const upper: DrawPlayer[] = []
-			const lower: DrawPlayer[] = []
-			for (const e of entities.filter((e) => groupOf[e.user_id] === 0))
-				upper.push({ ...e, level: 0 })
+			const upper: DrawSide[] = []
+			const lower: DrawSide[] = []
+			for (const e of entities.filter((e) => groupOf[e.id] === 0)) upper.push({ ...e, level: 0 })
 			const groupNos = Array.from(
-				new Set(entities.map((e) => groupOf[e.user_id]).filter((g): g is number => !!g && g > 0)),
+				new Set(entities.map((e) => groupOf[e.id]).filter((g): g is number => !!g && g > 0)),
 			)
 			for (const g of groupNos) {
-				const ids = entities.filter((e) => groupOf[e.user_id] === g).map((e) => e.user_id)
+				const ids = entities.filter((e) => groupOf[e.id] === g).map((e) => e.id)
 				groupStandings(
 					ids,
 					groupMatches.filter((m) => m.group_no === g),
 				).forEach((row, index) => {
-					const entry = { user_id: row.user_id, seed: null, level: index + 1 }
+					const entry = { id: row.id, seed: null, level: index + 1 }
 					if (index < 2) upper.push(entry)
 					else lower.push(entry)
 				})
@@ -341,50 +354,59 @@ export function TournamentPage() {
 	const tournament = data?.tournament
 	if (!tournament) return <EmptyState title={t('common.empty')} />
 
-	const allPlayers: Participant[] = data?.players ?? []
-	const players = allPlayers.filter((p) => !p.is_reserve)
-	const reserve = allPlayers.filter((p) => p.is_reserve)
+	const allParticipants = data?.participants ?? []
+	const members = data?.members ?? []
+	const mainParticipants = allParticipants.filter((p) => !p.is_reserve)
+	const reserveParticipants = allParticipants.filter((p) => p.is_reserve)
 	const matches = data?.matches ?? []
 	const myId = session?.user.id
 	const isDoubles = tournament.discipline === 'doubles'
-	const order = allPlayers.map((p) => p.user_id)
 	const pairs = isDoubles
 		? buildPairs(
-				allPlayers,
-				order,
-				Object.fromEntries(allPlayers.map((p) => [p.user_id, data?.levels[p.user_id]?.doubles])),
+				allParticipants,
+				members,
+				Object.fromEntries(members.map((m) => [m.user_id, data?.levels[m.user_id]?.doubles])),
 			)
 		: []
-	// doubles: a pair is represented by its captain in matches → label "A / B"
-	const names: NameMap = { ...(data?.names ?? {}) }
-	for (const pair of pairs) {
-		names[pair.captain.user_id] = {
-			name: pair.members.map((m) => data?.names[m.user_id]?.name ?? '—').join(' / '),
-			avatar: data?.names[pair.captain.user_id]?.avatar ?? null,
-		}
-	}
-	const myEntry = allPlayers.find((p) => p.user_id === myId)
-	const myCaptainId = isDoubles
-		? pairs.find((p) => p.members.some((m) => m.user_id === myId))?.captain.user_id
-		: myId
-	const isRegistered = !!myEntry
-	const myReserveIndex = reserve.findIndex((p) => p.user_id === myId)
+	// names of SIDES (participant ids) — brackets, matches, podium, export
+	const names: NameMap = data?.names ?? {}
+	// names of USERS — roster panels, proposals
+	const userNames: NameMap = data?.userNames ?? {}
+	/** singles roster rows: participant + its user (writes still target tournament_players) */
+	const rosterRow = (p: (typeof allParticipants)[number]): Participant => ({
+		id: p.id,
+		user_id: membersOf(members, p.id)[0]?.user_id ?? '',
+		seed: p.seed,
+		final_place: p.final_place,
+		group_no: p.group_no,
+		is_reserve: p.is_reserve,
+	})
+	const players = mainParticipants.map(rosterRow)
+	const reserve = reserveParticipants.map(rosterRow)
+	const myParticipantId = participantOfUser(members, myId)
+	const isRegistered = !!myParticipantId
+	const myReserveIndex = reserveParticipants.findIndex((p) => p.id === myParticipantId)
 	const isFull =
-		tournament.max_participants !== null && players.length >= tournament.max_participants
+		tournament.max_participants !== null && mainParticipants.length >= tournament.max_participants
+	/** side name for a user id (proposals store the captain's user id until M5) */
+	const sideNameOfUser = (uid: string) => {
+		const pid = participantOfUser(members, uid)
+		return (pid && names[pid]?.name) || userNames[uid]?.name || '—'
+	}
 	const registrationOpen = tournament.status === 'registration'
 	const isGroups = tournament.format === 'groups_knockout'
 	const groupMatches = matches.filter((m) => m.stage === 'group')
 	const bracketMatches = matches.filter((m) => m.stage !== 'group')
 	const hasLower = matches.some((m) => m.stage === 'lower')
-	const groupsDone = groupMatches.length > 0 && groupMatches.every((m) => m.winner_id)
-	const anyResult = matches.some((m) => m.winner_id && m.status === 'finished')
+	const groupsDone = groupMatches.length > 0 && groupMatches.every((m) => m.winner_side_id)
+	const anyResult = matches.some((m) => m.winner_side_id && m.status === 'finished')
 	const proposals = data?.proposals ?? {}
 	const multiDay = !tournament.starts_at
 	const hasSchedule = matches.some((m) => m.scheduled_at || m.deadline_at)
 
 	const exportXlsx = () => {
 		if (!tournament) return
-		const wb = buildTournamentWorkbook(tournament, players, matches, names, {
+		const wb = buildTournamentWorkbook(tournament, [...players, ...reserve], matches, names, {
 			sheets: {
 				info: t('export.sheetInfo'),
 				players: t('export.sheetPlayers'),
@@ -408,7 +430,6 @@ export function TournamentPage() {
 				seed: t('export.seed'),
 				group: t('export.group'),
 				reserve: t('export.reserve'),
-				pair: t('export.pair'),
 			},
 			matches: {
 				stage: t('export.stage'),
@@ -441,8 +462,8 @@ export function TournamentPage() {
 		downloadWorkbook(wb, `${tournament.title}.xlsx`)
 	}
 	const entityCount = isDoubles
-		? pairs.filter((p) => p.members.length === 2).length
-		: players.length
+		? pairs.filter((p) => p.members.length === 2 && !p.is_reserve).length
+		: mainParticipants.length
 	const canSeed = isAdmin && (registrationOpen || tournament.status === 'draft')
 	// groups format: at most one seed per group → seeds ≤ number of groups
 	const seedCap =
@@ -456,28 +477,27 @@ export function TournamentPage() {
 	const canEnter = (m: MatchRow) =>
 		tournament.status === 'active' &&
 		m.status === 'scheduled' &&
-		(isAdmin || (!!myCaptainId && (m.player1_id === myCaptainId || m.player2_id === myCaptainId)))
+		(isAdmin ||
+			(!!myParticipantId && (m.side1_id === myParticipantId || m.side2_id === myParticipantId)))
 	const onMatchClick =
 		tournament.status === 'active' ? (m: MatchRow) => canEnter(m) && setResultMatch(m) : undefined
 	const onSchedule = isAdmin && tournament.status === 'active' ? setScheduleMatch : undefined
-	const myProposal = myNextMatchProposal(matches, proposals, myCaptainId)
-	const myNextMatch = myCaptainId
+	const myProposal = myNextMatchProposal(matches, proposals, myParticipantId)
+	const myNextMatch = myParticipantId
 		? matches.find(
 				(m) =>
 					m.status === 'scheduled' &&
-					(m.player1_id === myCaptainId || m.player2_id === myCaptainId),
+					(m.side1_id === myParticipantId || m.side2_id === myParticipantId),
 			)
 		: undefined
 	const myOpponentId = myNextMatch
-		? myNextMatch.player1_id === myCaptainId
-			? myNextMatch.player2_id
-			: myNextMatch.player1_id
+		? myNextMatch.side1_id === myParticipantId
+			? myNextMatch.side2_id
+			: myNextMatch.side1_id
 		: null
 	const ladderN = matches.length > 0 ? entityCount : (tournament.max_participants ?? entityCount)
 	const ladder = placeLadder(ladderN, tournament.format, groupSizeOf(tournament))
-	const placedEntities = isDoubles
-		? pairs.map((p) => ({ user_id: p.captain.user_id, final_place: p.final_place }))
-		: players
+	const placedEntities = mainParticipants.map((p) => ({ id: p.id, final_place: p.final_place }))
 
 	const calendarEvent = tournament.starts_at
 		? {
@@ -518,11 +538,11 @@ export function TournamentPage() {
 			placementFrom: pf === -1 ? null : pf,
 		})),
 	]
-	const myOpen = myCaptainId
+	const myOpen = myParticipantId
 		? matches.find(
 				(m) =>
 					m.status === 'scheduled' &&
-					(m.player1_id === myCaptainId || m.player2_id === myCaptainId),
+					(m.side1_id === myParticipantId || m.side2_id === myParticipantId),
 			)
 		: undefined
 	const myBracketKey = myOpen
@@ -556,7 +576,7 @@ export function TournamentPage() {
 				placementFrom={active.placementFrom}
 				matches={matches}
 				names={names}
-				myId={myCaptainId}
+				myId={myParticipantId}
 				onMatchClick={onMatchClick}
 				onSchedule={onSchedule}
 				proposals={proposals}
@@ -567,7 +587,7 @@ export function TournamentPage() {
 		<ScheduleView
 			matches={bracketMatches}
 			names={names}
-			myId={myCaptainId}
+			myId={myParticipantId}
 			isAdmin={isAdmin}
 			onSchedule={onSchedule}
 			onResult={onMatchClick}
@@ -713,17 +733,13 @@ export function TournamentPage() {
 						)}
 					</div>
 					{myProposal ? (
-						myProposal.proposal.proposed_by === myId ||
-						(isDoubles &&
-							pairs
-								.find((p) => p.captain.user_id === myCaptainId)
-								?.members.some((m) => m.user_id === myProposal.proposal.proposed_by)) ? (
+						participantOfUser(members, myProposal.proposal.proposed_by) === myParticipantId ? (
 							<Badge tone="accent">{t('result.awaitingOpponent')}</Badge>
 						) : (
 							<div className="flex flex-col gap-1">
 								<span className="text-xs text-text-muted">
 									{t('result.opponentProposed', {
-										winner: names[myProposal.proposal.winner_id]?.name ?? '—',
+										winner: sideNameOfUser(myProposal.proposal.winner_id),
 										score: myProposal.proposal.score ?? 'w/o',
 									})}
 								</span>
@@ -838,14 +854,10 @@ export function TournamentPage() {
 							/>
 							{stageTab === 'groups' ? (
 								<GroupsView
-									players={
-										isDoubles
-											? pairs.map((p) => ({ user_id: p.captain.user_id, group_no: p.group_no }))
-											: players
-									}
+									players={mainParticipants}
 									matches={matches}
 									names={names}
-									myId={myCaptainId}
+									myId={myParticipantId}
 									onMatchClick={onMatchClick}
 									proposals={proposals}
 								/>
@@ -921,7 +933,7 @@ export function TournamentPage() {
 				<PairsPanel
 					tournamentId={id}
 					pairs={pairs}
-					names={data?.names ?? {}}
+					names={userNames}
 					myId={myId}
 					isAdmin={isAdmin}
 					registrationOpen={registrationOpen}
@@ -934,7 +946,7 @@ export function TournamentPage() {
 					tournamentId={id}
 					players={players}
 					reserve={reserve}
-					names={names}
+					names={userNames}
 					myId={myId}
 					isAdmin={isAdmin}
 					canSeed={canSeed}

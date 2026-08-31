@@ -2,8 +2,8 @@ import type { Database } from './database.types'
 
 export type MatchRow = Database['public']['Tables']['matches']['Row']
 export type MatchInsert = Database['public']['Tables']['matches']['Insert']
-export type DrawPlayer = {
-	user_id: string
+export type DrawSide = {
+	id: string
 	seed: number | null
 	/** player «кошик» (1 = strongest) — used as implicit seeding when no/few seeds are set */
 	level?: number | null
@@ -55,7 +55,7 @@ export function loserPlace(round: number, totalRounds: number) {
  * 2. everyone else sorted by level («кошик», 1 = strongest) with a random tie-break.
  * Used where a deterministic «who is stronger» order matters (byes, group split).
  */
-export function rankOrder(players: DrawPlayer[]): DrawPlayer[] {
+export function rankOrder(players: DrawSide[]): DrawSide[] {
 	const seeded = players
 		.filter((p) => p.seed !== null)
 		.sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0))
@@ -73,7 +73,7 @@ export function rankOrder(players: DrawPlayer[]): DrawPlayer[] {
  * 2. positions INSIDE a tier are drawn by lot (ITF rule): seeds 3 and 4 swap quarters at random,
  *    5–8 their eighths, etc. Seeds always stay ahead of unseeded players within a tier.
  */
-export function seedingOrder(players: DrawPlayer[]): DrawPlayer[] {
+export function seedingOrder(players: DrawSide[]): DrawSide[] {
 	const order = rankOrder(players)
 	for (
 		let tierStart = 2, tierSize = 2;
@@ -101,7 +101,7 @@ export type DrawOptions = {
 
 export function generateSingleElimDraw(
 	tournamentId: string,
-	players: DrawPlayer[],
+	players: DrawSide[],
 	options: DrawOptions = {},
 ): MatchInsert[] {
 	const stage = options.stage ?? 'main'
@@ -112,7 +112,7 @@ export function generateSingleElimDraw(
 
 	// slot → player (null = bye)
 	const slots: (string | null)[] = order.map((seedNo) =>
-		seedNo <= ranked.length ? ranked[seedNo - 1].user_id : null,
+		seedNo <= ranked.length ? ranked[seedNo - 1].id : null,
 	)
 
 	// avoid same-group opponents in round 1: swap the lower-ranked player with one from another pair
@@ -161,9 +161,9 @@ export function generateSingleElimDraw(
 				stage,
 				round: r,
 				position: pos,
-				player1_id: p1,
-				player2_id: p2,
-				winner_id: winner,
+				side1_id: p1,
+				side2_id: p2,
+				winner_side_id: winner,
 				status: bye ? 'walkover' : p1 && p2 ? 'scheduled' : 'pending',
 				next_match_id: nextId,
 			})
@@ -175,7 +175,7 @@ export function generateSingleElimDraw(
 		}
 	}
 	for (const m of matches) {
-		if (m.round && m.round > 1 && m.player1_id && m.player2_id && m.status === 'pending') {
+		if (m.round && m.round > 1 && m.side1_id && m.side2_id && m.status === 'pending') {
 			m.status = 'scheduled'
 		}
 	}
@@ -237,7 +237,7 @@ export type PlacementOptions = DrawOptions & {
  */
 export function generateConsolationDraw(
 	tournamentId: string,
-	players: DrawPlayer[],
+	players: DrawSide[],
 	options: PlacementOptions = {},
 ): MatchInsert[] {
 	const offset = options.placeOffset ?? 0
@@ -257,14 +257,14 @@ export function generateConsolationDraw(
 		if (feeders.length < 2) continue
 		const placementFrom = offset + 2 ** (totalRounds - r) + 1 // R-1 → 3, R-2 → 5, R-3 → 9 …
 		// placeholder "players": one per feeder, seeded in feeder order (keeps neighbours apart)
-		const placeholders: DrawPlayer[] = feeders.map((m, i) => ({
-			user_id: `feeder:${m.id}`,
+		const placeholders: DrawSide[] = feeders.map((m, i) => ({
+			id: `feeder:${m.id}`,
 			seed: i + 1,
 		}))
 		const bracket = generateSingleElimDraw(tournamentId, placeholders, { stage: 'lower' })
 		for (const pm of bracket) {
 			pm.placement_from = placementFrom
-			for (const slot of ['player1_id', 'player2_id'] as const) {
+			for (const slot of ['side1_id', 'side2_id'] as const) {
 				const ref = pm[slot]
 				if (ref?.startsWith('feeder:')) {
 					const feederId = ref.slice('feeder:'.length)
@@ -277,13 +277,13 @@ export function generateConsolationDraw(
 							feeder.loser_to_match_id === null)
 					) {
 						feeder.loser_to_match_id = pm.id
-						feeder.loser_to_slot = slot === 'player1_id' ? 0 : 1
+						feeder.loser_to_slot = slot === 'side1_id' ? 0 : 1
 					}
 					pm[slot] = null
 				}
 			}
 			// winners of walkovers are placeholders too → clear; the match stays a bye marker
-			if (pm.winner_id?.startsWith('feeder:')) pm.winner_id = null
+			if (pm.winner_side_id?.startsWith('feeder:')) pm.winner_side_id = null
 			if (pm.status === 'scheduled') pm.status = 'pending'
 		}
 		// a bye-walkover in round 1 must not be the link target: point that feeder at round 2 instead

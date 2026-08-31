@@ -13,8 +13,8 @@ vi.mock('../../lib/supabase', () => ({
 
 const match = {
 	id: 'm1',
-	player1_id: 'a',
-	player2_id: 'b',
+	side1_id: 'a',
+	side2_id: 'b',
 	status: 'scheduled',
 	stage: 'main',
 	round: 1,

@@ -5,7 +5,7 @@ import { groupStandings } from '../../lib/groups'
 import type { NameMap } from './Bracket'
 import type { ProposalMap } from './matchState'
 
-type Player = { user_id: string; group_no: number | null }
+type Player = { id: string; group_no: number | null }
 
 export function GroupsView({
 	players,
@@ -39,8 +39,8 @@ export function GroupsView({
 				<Card className="flex flex-wrap items-center gap-2 p-4 text-sm">
 					<span className="font-medium">{t('groups.byes')}:</span>
 					{byes.map((p) => (
-						<Badge key={p.user_id} tone="accent">
-							{names[p.user_id]?.name ?? '—'}
+						<Badge key={p.id} tone="accent">
+							{names[p.id]?.name ?? '—'}
 						</Badge>
 					))}
 				</Card>
@@ -49,12 +49,12 @@ export function GroupsView({
 			<p className="text-xs text-text-muted">{t('groups.tiebreakHint')}</p>
 			<div className="grid gap-5 lg:grid-cols-2">
 				{groupNos.map((g) => {
-					const ids = players.filter((p) => p.group_no === g).map((p) => p.user_id)
+					const ids = players.filter((p) => p.group_no === g).map((p) => p.id)
 					const groupMatches = matches
 						.filter((m) => m.stage === 'group' && m.group_no === g)
 						.sort((a, b) => a.round - b.round || a.position - b.position)
 					const standings = groupStandings(ids, groupMatches)
-					const complete = groupMatches.length > 0 && groupMatches.every((m) => m.winner_id)
+					const complete = groupMatches.length > 0 && groupMatches.every((m) => m.winner_side_id)
 					return (
 						<Card key={g} className="flex min-w-0 flex-col gap-4 p-5">
 							<div className="flex items-center gap-2">
@@ -85,17 +85,17 @@ export function GroupsView({
 										const advancing = complete && index < 2
 										return (
 											<tr
-												key={row.user_id}
-												className={`border-t border-border ${row.user_id === myId ? 'bg-primary/10' : ''}`}
+												key={row.id}
+												className={`border-t border-border ${row.id === myId ? 'bg-primary/10' : ''}`}
 											>
 												<td className="py-2.5 pr-2">
 													<div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
 														<span className="w-4 shrink-0 text-xs text-text-muted">
 															{index + 1}
 														</span>
-														{names[row.user_id]?.avatar ? (
+														{names[row.id]?.avatar ? (
 															<img
-																src={names[row.user_id]?.avatar ?? ''}
+																src={names[row.id]?.avatar ?? ''}
 																alt=""
 																className="hidden size-6 rounded-full object-cover sm:block"
 															/>
@@ -105,7 +105,7 @@ export function GroupsView({
 															</span>
 														)}
 														<span className={`truncate ${advancing ? 'font-semibold' : ''}`}>
-															{names[row.user_id]?.name ?? '—'}
+															{names[row.id]?.name ?? '—'}
 														</span>
 														{advancing && (
 															<span className="text-primary" title={t('groups.advances')}>
@@ -158,14 +158,14 @@ export function GroupsView({
 														)}
 													</span>
 													<span
-														className={`truncate ${m.winner_id === m.player1_id ? 'font-semibold' : m.winner_id ? 'text-text-muted' : ''}`}
+														className={`truncate ${m.winner_side_id === m.side1_id ? 'font-semibold' : m.winner_side_id ? 'text-text-muted' : ''}`}
 													>
-														{names[m.player1_id ?? '']?.name ?? '—'}
+														{names[m.side1_id ?? '']?.name ?? '—'}
 													</span>
 													<span
-														className={`truncate ${m.winner_id === m.player2_id ? 'font-semibold' : m.winner_id ? 'text-text-muted' : ''}`}
+														className={`truncate ${m.winner_side_id === m.side2_id ? 'font-semibold' : m.winner_side_id ? 'text-text-muted' : ''}`}
 													>
-														{names[m.player2_id ?? '']?.name ?? '—'}
+														{names[m.side2_id ?? '']?.name ?? '—'}
 													</span>
 												</div>
 												{m.score ? (

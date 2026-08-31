@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Card, Trophy } from '../../components/ui'
 import type { NameMap } from './Bracket'
 
-type Placed = { user_id: string; final_place: number | null }
+type Placed = { id: string; final_place: number | null }
 
 function fireConfetti() {
 	const end = Date.now() + 1800
@@ -47,7 +47,7 @@ export function Podium({
 	}, [tournamentId])
 
 	const byPlace = (place: number) =>
-		players.filter((p) => p.final_place === place).map((p) => names[p.user_id]?.name ?? '—')
+		players.filter((p) => p.final_place === place).map((p) => names[p.id]?.name ?? '—')
 	const steps = [
 		{ place: 2 as const, size: 64, height: 'h-24' },
 		{ place: 1 as const, size: 80, height: 'h-32' },

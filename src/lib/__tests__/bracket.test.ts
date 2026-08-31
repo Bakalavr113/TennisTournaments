@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-	type DrawPlayer,
+	type DrawSide,
 	generateConsolationDraw,
 	generateSingleElimDraw,
 	loserPlace,
@@ -13,9 +13,9 @@ import {
 } from '../bracket'
 import { type M, playOut, type State, seeded } from './engine'
 
-const players = (n: number, seeds = 0, levels?: (i: number) => number): DrawPlayer[] =>
+const players = (n: number, seeds = 0, levels?: (i: number) => number): DrawSide[] =>
 	Array.from({ length: n }, (_, i) => ({
-		user_id: `p${i + 1}`,
+		id: `p${i + 1}`,
 		seed: i < seeds ? i + 1 : null,
 		level: levels ? levels(i) : 6,
 	}))
@@ -24,7 +24,7 @@ const r1Slots = (draw: M[]) =>
 	draw
 		.filter((m) => m.stage === 'main' && m.round === 1)
 		.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-		.flatMap((m) => [m.player1_id, m.player2_id])
+		.flatMap((m) => [m.side1_id, m.side2_id])
 
 describe('seedOrder (ITF placement)', () => {
 	it('puts seeds 1 and 2 in opposite halves and 3/4 in the other two quarters', () => {
@@ -58,10 +58,10 @@ describe('generateSingleElimDraw', () => {
 			expect(new Set(slots.filter(Boolean)).size).toBe(n)
 			// byes never meet byes, and a bye auto-advances
 			for (const m of draw.filter((x) => x.round === 1)) {
-				expect(m.player1_id || m.player2_id).toBeTruthy()
-				if (!m.player1_id || !m.player2_id) {
+				expect(m.side1_id || m.side2_id).toBeTruthy()
+				if (!m.side1_id || !m.side2_id) {
 					expect(m.status).toBe('walkover')
-					expect(m.winner_id).toBe(m.player1_id ?? m.player2_id)
+					expect(m.winner_side_id).toBe(m.side1_id ?? m.side2_id)
 				}
 			}
 		}
@@ -77,7 +77,7 @@ describe('generateSingleElimDraw', () => {
 			) as M[]
 			const byes = draw
 				.filter((m) => m.round === 1 && m.status === 'walkover')
-				.map((m) => m.winner_id)
+				.map((m) => m.winner_side_id)
 			expect(byes).toHaveLength(4)
 			expect(byes).toContain('p1')
 			expect(byes).toContain('p2')
@@ -102,12 +102,12 @@ describe('generateSingleElimDraw', () => {
 		const groupOf: Record<string, number> = {}
 		const ps = players(8, 0, (i) => (i % 2) + 1) // winners level 1, runners-up level 2
 		ps.forEach((p, i) => {
-			groupOf[p.user_id] = Math.floor(i / 2) + 1
+			groupOf[p.id] = Math.floor(i / 2) + 1
 		})
 		for (let k = 0; k < 30; k++) {
 			const draw = generateSingleElimDraw('T', ps, { groupOf }) as M[]
 			for (const m of draw.filter((x) => x.round === 1)) {
-				expect(groupOf[m.player1_id as string]).not.toBe(groupOf[m.player2_id as string])
+				expect(groupOf[m.side1_id as string]).not.toBe(groupOf[m.side2_id as string])
 			}
 		}
 	})
@@ -116,7 +116,7 @@ describe('generateSingleElimDraw', () => {
 describe('seedingOrder', () => {
 	it('rankOrder: explicit seeds first, then by level, lot only among equals', () => {
 		const order = rankOrder(players(10, 3, (i) => 10 - i))
-		expect(order.slice(0, 3).map((p) => p.user_id)).toEqual(['p1', 'p2', 'p3'])
+		expect(order.slice(0, 3).map((p) => p.id)).toEqual(['p1', 'p2', 'p3'])
 		const rest = order.slice(3).map((p) => p.level as number)
 		expect(rest).toEqual([...rest].sort((a, b) => a - b))
 	})
@@ -125,7 +125,7 @@ describe('seedingOrder', () => {
 		const seen3 = new Set<string>()
 		const seen5 = new Set<string>()
 		for (let k = 0; k < 60; k++) {
-			const order = seedingOrder(players(16, 8, (i) => i + 1)).map((p) => p.user_id)
+			const order = seedingOrder(players(16, 8, (i) => i + 1)).map((p) => p.id)
 			expect(order.slice(0, 2)).toEqual(['p1', 'p2'])
 			expect(new Set(order.slice(2, 4))).toEqual(new Set(['p3', 'p4']))
 			expect(new Set(order.slice(4, 8))).toEqual(new Set(['p5', 'p6', 'p7', 'p8']))
@@ -143,7 +143,7 @@ describe('seedingOrder', () => {
 	it('inside a tier seeds stay ahead of unseeded players', () => {
 		for (let k = 0; k < 30; k++) {
 			const order = seedingOrder(players(8, 3, (i) => i + 1))
-			expect(order[2].user_id).toBe('p3')
+			expect(order[2].id).toBe('p3')
 		}
 	})
 })
@@ -206,9 +206,7 @@ describe('generateConsolationDraw — every place contested', () => {
 				// nobody left waiting for an opponent who will never come
 				const stuck = draw.filter(
 					(m) =>
-						m.status === 'pending' &&
-						(m.player1_id || m.player2_id) &&
-						!(m.player1_id && m.player2_id),
+						m.status === 'pending' && (m.side1_id || m.side2_id) && !(m.side1_id && m.side2_id),
 				)
 				expect(stuck, `N=${n} stuck matches`).toHaveLength(0)
 				// 1st, 2nd and 3rd are unique

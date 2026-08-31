@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { DrawPlayer, MatchRow } from '../bracket'
+import type { DrawSide, MatchRow } from '../bracket'
 import {
 	assignGroups,
 	buildGroupMatches,
@@ -8,9 +8,9 @@ import {
 	roundRobinPairs,
 } from '../groups'
 
-const players = (n: number, levels?: (i: number) => number): DrawPlayer[] =>
+const players = (n: number, levels?: (i: number) => number): DrawSide[] =>
 	Array.from({ length: n }, (_, i) => ({
-		user_id: `p${i + 1}`,
+		id: `p${i + 1}`,
 		seed: null,
 		level: levels ? levels(i) : 6,
 	}))
@@ -18,9 +18,9 @@ const players = (n: number, levels?: (i: number) => number): DrawPlayer[] =>
 const match = (a: string, b: string, winner: string, score: string): MatchRow =>
 	({
 		id: `${a}-${b}`,
-		player1_id: a,
-		player2_id: b,
-		winner_id: winner,
+		side1_id: a,
+		side2_id: b,
+		winner_side_id: winner,
 		score,
 		status: 'finished',
 		stage: 'group',
@@ -37,7 +37,7 @@ describe('assignGroups', () => {
 		expect(
 			assignments
 				.filter((a) => a.group_no === 0)
-				.map((a) => a.user_id)
+				.map((a) => a.id)
 				.sort(),
 		).toEqual(['p1', 'p2'])
 		const sizes = Array.from(
@@ -52,7 +52,7 @@ describe('assignGroups', () => {
 			3,
 		)
 		const strongGroups = assignments
-			.filter((a) => a.user_id <= 'p8' && a.user_id.length === 2)
+			.filter((a) => a.id <= 'p8' && a.id.length === 2)
 			.map((a) => a.group_no)
 		expect(new Set(strongGroups).size).toBe(8)
 	})
@@ -88,7 +88,7 @@ describe('buildGroupMatches (scheduler)', () => {
 			slots.set(m.scheduled_at as string, [...(slots.get(m.scheduled_at as string) ?? []), m])
 		for (const list of slots.values()) {
 			expect(list.length).toBeLessThanOrEqual(5)
-			const ids = list.flatMap((m) => [m.player1_id, m.player2_id])
+			const ids = list.flatMap((m) => [m.side1_id, m.side2_id])
 			expect(new Set(ids).size).toBe(ids.length)
 			expect(new Set(list.map((m) => m.court)).size).toBe(list.length)
 		}
@@ -125,7 +125,7 @@ describe('groupStandings — ITF tie-break', () => {
 			match('C', 'D', 'C', '6:1 6:1'),
 		]
 		// A: 2 wins, B: 2 wins (beat A), C: 1, D: 1 → B above A by head-to-head; C vs D: C beat D
-		const order = groupStandings(['A', 'B', 'C', 'D'], ms2).map((r) => r.user_id)
+		const order = groupStandings(['A', 'B', 'C', 'D'], ms2).map((r) => r.id)
 		expect(order).toEqual(['B', 'A', 'C', 'D'])
 		expect(groupStandings(['A', 'B', 'C'], ms).map((r) => r.wins)).toEqual([1, 1, 1])
 	})
@@ -137,12 +137,12 @@ describe('groupStandings — ITF tie-break', () => {
 			match('C', 'A', 'C', '6:0 6:0'),
 		]
 		// sets: all 2 won / 2 lost → games: A 12+0 : 8+12 = 12:20, B 12+8 : 12+8 = 20:20, C 12+8 : 0+12 = 20:12
-		expect(groupStandings(['A', 'B', 'C'], ms).map((r) => r.user_id)).toEqual(['C', 'B', 'A'])
+		expect(groupStandings(['A', 'B', 'C'], ms).map((r) => r.id)).toEqual(['C', 'B', 'A'])
 	})
 	it('walkovers without a score still count as wins', () => {
 		const ms = [{ ...match('A', 'B', 'A', ''), score: null, status: 'walkover' } as MatchRow]
 		const st = groupStandings(['A', 'B'], ms)
-		expect(st[0].user_id).toBe('A')
+		expect(st[0].id).toBe('A')
 		expect(st[0].wins).toBe(1)
 	})
 })
