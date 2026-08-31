@@ -9,7 +9,7 @@ export type MatchRecord = {
 	opponent_first_name: string | null
 	opponent_last_name: string | null
 	opponent_level: number | null
-	tournament_id: string
+	tournament_id: string | null
 	tournament_title: string | null
 	discipline: 'singles' | 'doubles' | null
 }

@@ -29,3 +29,7 @@
 ## Міграція 31.08 (M5 — фінал participants)
 
 `20260831120000_drop_legacy_players.sql` — RPC ростеру (`register_participant`/`join_participant`/`leave_tournament`), резерв на `participants` (місткість у СТОРОНАХ — пара, що формується, тримає слот), analytics-в'юхи через `participant_members` (парні матчі рахуються обом гравцям), `match_result_proposals.winner_side_id`, drop `tournament_players`/`tournament_pairs`/`matches.player*`/містків. Застосовано на dev; прод — всі файли 20260831* по черзі. Smoke: реєстрація/пара/вихід/резерв-промоушн — ок.
+
+## Міграція 31.08 (M6 — товариські матчі)
+
+`20260831130000_standalone_matches.sql` — матч без турніру: `matches.tournament_id` nullable, RPC `create_friendly_match`/`cancel_friendly_match`, guard турнірної логіки в `submit/propose_match_result`, `user_recent_matches` через LEFT JOIN. Результат підтверджується стандартним propose→confirm. Застосовано на dev, smoke пройшов.

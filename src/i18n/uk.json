@@ -165,7 +165,8 @@
 		"matchesCount": "{{n}} матчів",
 		"noAwardsGroup": "—",
 		"sets": "Сети",
-		"games": "Гейми"
+		"games": "Гейми",
+		"friendlyMatch": "Товариський матч"
 	},
 	"faq": {
 		"title": "Питання й відповіді",
@@ -234,7 +235,8 @@
 			"match_scheduled": "Ваш матч у турнірі «{{tournament}}» призначено: {{when}}{{court}}.",
 			"tournament_finished": "Турнір «{{tournament}}» завершено. Ваше місце: {{place}}.",
 			"deadline_soon": "Нагадування: матч у турнірі «{{tournament}}» треба зіграти до {{when}}.",
-			"match_overdue": "Дедлайн матчу в турнірі «{{tournament}}» минув ({{when}}). Без результату адмін присудить технічну перемогу."
+			"match_overdue": "Дедлайн матчу в турнірі «{{tournament}}» минув ({{when}}). Без результату адмін присудить технічну перемогу.",
+			"friendly_created": "{{by}} викликає вас на товариський матч"
 		}
 	},
 	"result": {

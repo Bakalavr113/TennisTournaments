@@ -178,12 +178,18 @@ export function ProfileSectionPage() {
 									) : (
 										<span className="text-sm">—</span>
 									)}
-									<Link
-										to={`/tournaments/${m.tournament_id}`}
-										className="truncate text-xs text-text-muted hover:underline"
-									>
-										{m.tournament_title} · {fmtDate(m.created_at)}
-									</Link>
+									{m.tournament_id ? (
+										<Link
+											to={`/tournaments/${m.tournament_id}`}
+											className="truncate text-xs text-text-muted hover:underline"
+										>
+											{m.tournament_title} · {fmtDate(m.created_at)}
+										</Link>
+									) : (
+										<span className="truncate text-xs text-text-muted">
+											{t('profile.friendlyMatch')} · {fmtDate(m.created_at)}
+										</span>
+									)}
 								</div>
 								<span className="shrink-0 font-mono text-sm">{m.score ?? 'w/o'}</span>
 							</Card>
@@ -224,9 +230,13 @@ export function ProfileSectionPage() {
 										)}
 									</td>
 									<td className="max-w-56 truncate px-4 py-2.5">
-										<Link to={`/tournaments/${m.tournament_id}`} className="hover:underline">
-											{m.tournament_title}
-										</Link>
+										{m.tournament_id ? (
+											<Link to={`/tournaments/${m.tournament_id}`} className="hover:underline">
+												{m.tournament_title}
+											</Link>
+										) : (
+											<span>{t('profile.friendlyMatch')}</span>
+										)}
 									</td>
 									<td className="whitespace-nowrap px-4 py-2.5 font-mono">{m.score ?? 'w/o'}</td>
 									<td className="px-4 py-2.5">

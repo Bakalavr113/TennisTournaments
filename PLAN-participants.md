@@ -118,7 +118,14 @@ alter table public.matches
 (`tournament_players`, `tournament_pairs`, `matches.player1_id/player2_id/winner_id`, містки)
 повністю видалений; ростер пишеться через `register_participant` / `join_participant` /
 `leave_tournament`, адмінські правки — напряму в `participants` (RLS). Наступні етапи за
-потребою: standalone-матчі (`tournament_id is null`) і командні зустрічі (`parent_match_id`).
+потребою: командні зустрічі (`parent_match_id`).
+
+### M6 — standalone-матчі (`20260831130000_standalone_matches.sql`) ☑ 31.08
+`matches.tournament_id` nullable; `create_friendly_match(opponent)` / `cancel_friendly_match(match)`;
+результат — через існуючий propose→confirm (в submit/propose турнірна логіка захищена guard'ом);
+`user_recent_matches` через LEFT JOIN tournaments; в історії профілю такий матч показується як
+«Товариський матч» і рахується в статистиці гравця. UI створення виклику (кнопка на профілі гравця,
+скасування, «мої товариські») — окремий продуктовий етап, БД готова.
 
 ---
 

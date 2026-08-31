@@ -65,7 +65,7 @@ export type Database = {
 					responded_by: string | null
 					score: string | null
 					status: Database['public']['Enums']['proposal_status']
-					tournament_id: string
+					tournament_id: string | null
 					updated_at: string
 					winner_side_id: string
 				}
@@ -76,7 +76,7 @@ export type Database = {
 					responded_by?: string | null
 					score?: string | null
 					status?: Database['public']['Enums']['proposal_status']
-					tournament_id: string
+					tournament_id: string | null
 					updated_at?: string
 					winner_side_id: string
 				}
@@ -87,7 +87,7 @@ export type Database = {
 					responded_by?: string | null
 					score?: string | null
 					status?: Database['public']['Enums']['proposal_status']
-					tournament_id?: string
+					tournament_id?: string | null
 					updated_at?: string
 					winner_side_id?: string
 				}
@@ -185,7 +185,7 @@ export type Database = {
 					side2_id: string | null
 					stage: Database['public']['Enums']['match_stage']
 					status: Database['public']['Enums']['match_status']
-					tournament_id: string
+					tournament_id: string | null
 					winner_side_id: string | null
 				}
 				Insert: {
@@ -208,7 +208,7 @@ export type Database = {
 					side2_id?: string | null
 					stage?: Database['public']['Enums']['match_stage']
 					status?: Database['public']['Enums']['match_status']
-					tournament_id: string
+					tournament_id: string | null
 					winner_side_id?: string | null
 				}
 				Update: {
@@ -231,7 +231,7 @@ export type Database = {
 					side2_id?: string | null
 					stage?: Database['public']['Enums']['match_stage']
 					status?: Database['public']['Enums']['match_status']
-					tournament_id?: string
+					tournament_id?: string | null
 					winner_side_id?: string | null
 				}
 				Relationships: [
@@ -736,6 +736,8 @@ export type Database = {
 					user_id: string
 				}[]
 			}
+			cancel_friendly_match: { Args: { p_match_id: string }; Returns: undefined }
+			create_friendly_match: { Args: { p_opponent: string }; Returns: string }
 			delete_own_account: { Args: never; Returns: undefined }
 			get_opponent_contact: {
 				Args: { p_match_id: string }

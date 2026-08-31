@@ -63,12 +63,18 @@ function HeadToHead({ me, other, otherName }: { me: string; other: string; other
 										{m.won ? 'В' : 'П'}
 									</span>
 									<span className="w-28 shrink-0 font-mono">{m.score ?? 'w/o'}</span>
-									<Link
-										to={`/tournaments/${m.tournament_id}`}
-										className="min-w-0 flex-1 truncate text-text-muted hover:underline"
-									>
-										{m.tournament_title}
-									</Link>
+									{m.tournament_id ? (
+										<Link
+											to={`/tournaments/${m.tournament_id}`}
+											className="min-w-0 flex-1 truncate text-text-muted hover:underline"
+										>
+											{m.tournament_title}
+										</Link>
+									) : (
+										<span className="min-w-0 flex-1 truncate text-text-muted">
+											{t('profile.friendlyMatch')}
+										</span>
+									)}
 									<span className="shrink-0 text-xs text-text-muted">{fmtDate(m.created_at)}</span>
 								</li>
 							))}

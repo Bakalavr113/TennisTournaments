@@ -14,6 +14,7 @@ export type NotificationKind =
 	| 'tournament_finished'
 	| 'deadline_soon'
 	| 'match_overdue'
+	| 'friendly_created'
 
 export type NotificationPayload = {
 	winner_id?: string
