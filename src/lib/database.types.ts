@@ -67,7 +67,7 @@ export type Database = {
 					status: Database['public']['Enums']['proposal_status']
 					tournament_id: string
 					updated_at: string
-					winner_id: string
+					winner_side_id: string
 				}
 				Insert: {
 					created_at?: string
@@ -78,7 +78,7 @@ export type Database = {
 					status?: Database['public']['Enums']['proposal_status']
 					tournament_id: string
 					updated_at?: string
-					winner_id: string
+					winner_side_id: string
 				}
 				Update: {
 					created_at?: string
@@ -89,7 +89,7 @@ export type Database = {
 					status?: Database['public']['Enums']['proposal_status']
 					tournament_id?: string
 					updated_at?: string
-					winner_id?: string
+					winner_side_id?: string
 				}
 				Relationships: [
 					{
@@ -155,6 +155,13 @@ export type Database = {
 						referencedRelation: 'tournaments'
 						referencedColumns: ['id']
 					},
+					{
+						foreignKeyName: 'match_result_proposals_winner_side_id_fkey'
+						columns: ['winner_side_id']
+						isOneToOne: false
+						referencedRelation: 'participants'
+						referencedColumns: ['id']
+					},
 				]
 			}
 			matches: {
@@ -170,8 +177,6 @@ export type Database = {
 					next_match_id: string | null
 					overdue_notified_at: string | null
 					placement_from: number | null
-					player1_id: string | null
-					player2_id: string | null
 					position: number
 					round: number
 					scheduled_at: string | null
@@ -181,7 +186,6 @@ export type Database = {
 					stage: Database['public']['Enums']['match_stage']
 					status: Database['public']['Enums']['match_status']
 					tournament_id: string
-					winner_id: string | null
 					winner_side_id: string | null
 				}
 				Insert: {
@@ -196,8 +200,6 @@ export type Database = {
 					next_match_id?: string | null
 					overdue_notified_at?: string | null
 					placement_from?: number | null
-					player1_id?: string | null
-					player2_id?: string | null
 					position: number
 					round: number
 					scheduled_at?: string | null
@@ -207,7 +209,6 @@ export type Database = {
 					stage?: Database['public']['Enums']['match_stage']
 					status?: Database['public']['Enums']['match_status']
 					tournament_id: string
-					winner_id?: string | null
 					winner_side_id?: string | null
 				}
 				Update: {
@@ -222,8 +223,6 @@ export type Database = {
 					next_match_id?: string | null
 					overdue_notified_at?: string | null
 					placement_from?: number | null
-					player1_id?: string | null
-					player2_id?: string | null
 					position?: number
 					round?: number
 					scheduled_at?: string | null
@@ -233,7 +232,6 @@ export type Database = {
 					stage?: Database['public']['Enums']['match_stage']
 					status?: Database['public']['Enums']['match_status']
 					tournament_id?: string
-					winner_id?: string | null
 					winner_side_id?: string | null
 				}
 				Relationships: [
@@ -266,48 +264,6 @@ export type Database = {
 						referencedColumns: ['match_id']
 					},
 					{
-						foreignKeyName: 'matches_player1_id_fkey'
-						columns: ['player1_id']
-						isOneToOne: false
-						referencedRelation: 'profiles'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'matches_player1_id_fkey'
-						columns: ['player1_id']
-						isOneToOne: false
-						referencedRelation: 'public_player_names'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'matches_player1_id_fkey'
-						columns: ['player1_id']
-						isOneToOne: false
-						referencedRelation: 'user_stats'
-						referencedColumns: ['user_id']
-					},
-					{
-						foreignKeyName: 'matches_player2_id_fkey'
-						columns: ['player2_id']
-						isOneToOne: false
-						referencedRelation: 'profiles'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'matches_player2_id_fkey'
-						columns: ['player2_id']
-						isOneToOne: false
-						referencedRelation: 'public_player_names'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'matches_player2_id_fkey'
-						columns: ['player2_id']
-						isOneToOne: false
-						referencedRelation: 'user_stats'
-						referencedColumns: ['user_id']
-					},
-					{
 						foreignKeyName: 'matches_side1_id_fkey'
 						columns: ['side1_id']
 						isOneToOne: false
@@ -327,27 +283,6 @@ export type Database = {
 						isOneToOne: false
 						referencedRelation: 'tournaments'
 						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'matches_winner_id_fkey'
-						columns: ['winner_id']
-						isOneToOne: false
-						referencedRelation: 'profiles'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'matches_winner_id_fkey'
-						columns: ['winner_id']
-						isOneToOne: false
-						referencedRelation: 'public_player_names'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'matches_winner_id_fkey'
-						columns: ['winner_id']
-						isOneToOne: false
-						referencedRelation: 'user_stats'
-						referencedColumns: ['user_id']
 					},
 					{
 						foreignKeyName: 'matches_winner_side_id_fkey'
@@ -504,7 +439,6 @@ export type Database = {
 					id: string
 					is_reserve: boolean
 					kind: Database['public']['Enums']['participant_kind']
-					legacy_pair_id: string | null
 					name: string | null
 					registered_at: string
 					seed: number | null
@@ -516,7 +450,6 @@ export type Database = {
 					id?: string
 					is_reserve?: boolean
 					kind?: Database['public']['Enums']['participant_kind']
-					legacy_pair_id?: string | null
 					name?: string | null
 					registered_at?: string
 					seed?: number | null
@@ -528,7 +461,6 @@ export type Database = {
 					id?: string
 					is_reserve?: boolean
 					kind?: Database['public']['Enums']['participant_kind']
-					legacy_pair_id?: string | null
 					name?: string | null
 					registered_at?: string
 					seed?: number | null
@@ -588,101 +520,6 @@ export type Database = {
 					updated_at?: string
 				}
 				Relationships: []
-			}
-			tournament_pairs: {
-				Row: {
-					created_at: string
-					id: string
-					tournament_id: string
-				}
-				Insert: {
-					created_at?: string
-					id?: string
-					tournament_id: string
-				}
-				Update: {
-					created_at?: string
-					id?: string
-					tournament_id?: string
-				}
-				Relationships: [
-					{
-						foreignKeyName: 'tournament_pairs_tournament_id_fkey'
-						columns: ['tournament_id']
-						isOneToOne: false
-						referencedRelation: 'tournaments'
-						referencedColumns: ['id']
-					},
-				]
-			}
-			tournament_players: {
-				Row: {
-					final_place: number | null
-					group_no: number | null
-					is_reserve: boolean
-					pair_id: string | null
-					registered_at: string
-					seed: number | null
-					tournament_id: string
-					user_id: string
-				}
-				Insert: {
-					final_place?: number | null
-					group_no?: number | null
-					is_reserve?: boolean
-					pair_id?: string | null
-					registered_at?: string
-					seed?: number | null
-					tournament_id: string
-					user_id: string
-				}
-				Update: {
-					final_place?: number | null
-					group_no?: number | null
-					is_reserve?: boolean
-					pair_id?: string | null
-					registered_at?: string
-					seed?: number | null
-					tournament_id?: string
-					user_id?: string
-				}
-				Relationships: [
-					{
-						foreignKeyName: 'tournament_players_pair_id_fkey'
-						columns: ['pair_id']
-						isOneToOne: false
-						referencedRelation: 'tournament_pairs'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'tournament_players_tournament_id_fkey'
-						columns: ['tournament_id']
-						isOneToOne: false
-						referencedRelation: 'tournaments'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'tournament_players_user_id_fkey'
-						columns: ['user_id']
-						isOneToOne: false
-						referencedRelation: 'profiles'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'tournament_players_user_id_fkey'
-						columns: ['user_id']
-						isOneToOne: false
-						referencedRelation: 'public_player_names'
-						referencedColumns: ['id']
-					},
-					{
-						foreignKeyName: 'tournament_players_user_id_fkey'
-						columns: ['user_id']
-						isOneToOne: false
-						referencedRelation: 'user_stats'
-						referencedColumns: ['user_id']
-					},
-				]
 			}
 			tournaments: {
 				Row: {
@@ -814,21 +651,21 @@ export type Database = {
 				}
 				Relationships: [
 					{
-						foreignKeyName: 'tournament_players_user_id_fkey'
+						foreignKeyName: 'participant_members_user_id_fkey'
 						columns: ['user_id']
 						isOneToOne: false
 						referencedRelation: 'profiles'
 						referencedColumns: ['id']
 					},
 					{
-						foreignKeyName: 'tournament_players_user_id_fkey'
+						foreignKeyName: 'participant_members_user_id_fkey'
 						columns: ['user_id']
 						isOneToOne: false
 						referencedRelation: 'public_player_names'
 						referencedColumns: ['id']
 					},
 					{
-						foreignKeyName: 'tournament_players_user_id_fkey'
+						foreignKeyName: 'participant_members_user_id_fkey'
 						columns: ['user_id']
 						isOneToOne: false
 						referencedRelation: 'user_stats'
@@ -909,9 +746,15 @@ export type Database = {
 					user_id: string
 				}[]
 			}
+			join_participant: { Args: { p_participant: string }; Returns: undefined }
+			leave_tournament: { Args: { p_tournament: string }; Returns: undefined }
 			propose_match_result: {
 				Args: { p_match_id: string; p_score: string; p_winner: string }
 				Returns: undefined
+			}
+			register_participant: {
+				Args: { p_tournament: string; p_user_ids?: string[] }
+				Returns: string
 			}
 			respond_match_result: {
 				Args: { p_accept: boolean; p_match_id: string }

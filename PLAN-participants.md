@@ -102,7 +102,7 @@ alter table public.matches
 - `buildPairs` тепер з participants (`kind='pair'`), `Pair.legacyPairId` — для записів;
 - бонус: `max_participants`/лічильники для парних тепер рахують СТОРОНИ (без ×2).
 
-### M5 — cleanup (`drop_legacy_players.sql`)
+### M5 — cleanup (`20260831120000_drop_legacy_players.sql`) ☑ 31.08
 Додатково до списку нижче: переїзд ЗАПИСІВ ростеру на participants (реєстрація/пари/seed/remove + RPC `register_participant`), reserve-тригери на participants, `proposals.winner_id` → side id, `useProfileData` (історія по гравцю) → через `participant_members`.
 - переписати analytics-в'юхи (`user_stats`, `user_awards`, `user_stats_monthly`, `user_stats_by_level`,
   `user_recent_matches`) через `participant_members` — статистика лишається ПО ГРАВЦЯХ,
@@ -113,6 +113,12 @@ alter table public.matches
 
 Прод зараз майже порожній → M1+M2 бекфіл дешевий; головний ризик не дані, а розсинхрон
 фронт/бек — тому тригер-місток у M2 і обгортки в M3 обовʼязкові.
+
+**Статус: усі етапи M1–M5 виконані й застосовані на dev 31.08.2026.** Легасі-світ
+(`tournament_players`, `tournament_pairs`, `matches.player1_id/player2_id/winner_id`, містки)
+повністю видалений; ростер пишеться через `register_participant` / `join_participant` /
+`leave_tournament`, адмінські правки — напряму в `participants` (RLS). Наступні етапи за
+потребою: standalone-матчі (`tournament_id is null`) і командні зустрічі (`parent_match_id`).
 
 ---
 

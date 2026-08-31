@@ -57,9 +57,9 @@ export function useProfileData(userId: string) {
 					.eq('user_id', userId)
 					.order('created_at', { ascending: false }),
 				supabase
-					.from('tournament_players')
+					.from('participant_members')
 					.select(
-						'tournament_id, final_place, tournaments(title, starts_at, status, prize_places, discipline)',
+						'participants(tournament_id, final_place, tournaments(title, starts_at, status, prize_places, discipline))',
 					)
 					.eq('user_id', userId),
 			])
@@ -68,8 +68,9 @@ export function useProfileData(userId: string) {
 			return {
 				awards: awards.data,
 				matches: (matches.data ?? []) as unknown as MatchRecord[],
-				history: ((history.data ?? []) as unknown as HistoryRow[])
-					.filter((h) => h.tournaments?.status === 'finished')
+				history: ((history.data ?? []) as unknown as { participants: HistoryRow | null }[])
+					.map((r) => r.participants)
+					.filter((h): h is HistoryRow => !!h && h.tournaments?.status === 'finished')
 					.sort((a, b) =>
 						(b.tournaments?.starts_at ?? '').localeCompare(a.tournaments?.starts_at ?? ''),
 					),

@@ -25,3 +25,7 @@
 - `20260831100500_matches_sides.sql` — `matches.side1_id/side2_id/winner_side_id`, бекфіл, двосторонній тригер-місток `player* ⇄ side*`.
 На dev застосовано 31.08.2026 (бекфіл звірено: 410 tp-рядків → 410 members, 396 сторін, розбіжностей 0). Прод — застосувати файли по черзі. Легасі-колонки і містки видаляються на етапі M5.
 - `20260831101000_rpc_participants.sql` (M3) — RPC на сторонах: `submit/propose/respond_match_result` приймають participant_id або user_id, `final_place` пишеться в `participants` (+дзеркало в `tournament_players`), просування по сітці через `side1/side2`, `get_opponent_contact` віддає всіх членів сторони-суперника, `side_members` → `members_of`. Тригер `match_sync_sides` перейменовано на `match_0_sync_sides` (має спрацьовувати до `match_set_deadline`).
+
+## Міграція 31.08 (M5 — фінал participants)
+
+`20260831120000_drop_legacy_players.sql` — RPC ростеру (`register_participant`/`join_participant`/`leave_tournament`), резерв на `participants` (місткість у СТОРОНАХ — пара, що формується, тримає слот), analytics-в'юхи через `participant_members` (парні матчі рахуються обом гравцям), `match_result_proposals.winner_side_id`, drop `tournament_players`/`tournament_pairs`/`matches.player*`/містків. Застосовано на dev; прод — всі файли 20260831* по черзі. Smoke: реєстрація/пара/вихід/резерв-промоушн — ок.

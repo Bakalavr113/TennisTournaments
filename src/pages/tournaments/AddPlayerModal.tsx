@@ -36,26 +36,11 @@ export function AddPlayerModal({
 
 	const add = useMutation({
 		mutationFn: async () => {
-			if (doubles) {
-				const { data: pair, error: e1 } = await supabase
-					.from('tournament_pairs')
-					.insert({ tournament_id: tournamentId })
-					.select('id')
-					.single()
-				if (e1) throw e1
-				const rows = [first, second].filter(Boolean).map((user_id) => ({
-					tournament_id: tournamentId,
-					user_id,
-					pair_id: pair.id,
-				}))
-				const { error: e2 } = await supabase.from('tournament_players').insert(rows)
-				if (e2) throw e2
-			} else {
-				const { error } = await supabase
-					.from('tournament_players')
-					.insert({ tournament_id: tournamentId, user_id: first })
-				if (error) throw error
-			}
+			const { error } = await supabase.rpc('register_participant', {
+				p_tournament: tournamentId,
+				p_user_ids: doubles ? [first, second].filter(Boolean) : [first],
+			})
+			if (error) throw error
 		},
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ['tournaments'], exact: false })

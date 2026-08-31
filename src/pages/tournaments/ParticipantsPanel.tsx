@@ -10,7 +10,7 @@ import type { NameMap } from './Bracket'
 export type Participant = {
 	/** participant (side) id */
 	id: string
-	/** the member — roster writes still target tournament_players until M5 */
+	/** the user behind the side (names, «Ви», exclude lists) */
 	user_id: string
 	seed: number | null
 	final_place: number | null
@@ -68,37 +68,28 @@ export function ParticipantsPanel({
 		queryClient.invalidateQueries({ queryKey: ['tournaments'], exact: false })
 
 	const setSeed = useMutation({
-		mutationFn: async ({ userId, seed }: { userId: string; seed: number | null }) => {
-			const target = players.find((p) => p.user_id === userId)
-			const holder =
-				seed === null ? undefined : players.find((p) => p.seed === seed && p.user_id !== userId)
-			const set = (uid: string, value: number | null) =>
-				supabase
-					.from('tournament_players')
-					.update({ seed: value })
-					.eq('tournament_id', tournamentId)
-					.eq('user_id', uid)
+		mutationFn: async ({ id, seed }: { id: string; seed: number | null }) => {
+			const target = players.find((p) => p.id === id)
+			const holder = seed === null ? undefined : players.find((p) => p.seed === seed && p.id !== id)
+			const set = (pid: string, value: number | null) =>
+				supabase.from('participants').update({ seed: value }).eq('id', pid)
 			// seeds are unique per tournament → swap: the current holder takes the target's old seed
 			if (holder) {
-				const { error: e0 } = await set(holder.user_id, null)
+				const { error: e0 } = await set(holder.id, null)
 				if (e0) throw e0
 			}
-			const { error: e1 } = await set(userId, seed)
+			const { error: e1 } = await set(id, seed)
 			if (e1) throw e1
 			if (holder) {
-				const { error: e2 } = await set(holder.user_id, target?.seed ?? null)
+				const { error: e2 } = await set(holder.id, target?.seed ?? null)
 				if (e2) throw e2
 			}
 		},
 		onSuccess: invalidate,
 	})
 	const remove = useMutation({
-		mutationFn: async (userId: string) => {
-			const { error } = await supabase
-				.from('tournament_players')
-				.delete()
-				.eq('tournament_id', tournamentId)
-				.eq('user_id', userId)
+		mutationFn: async (participantId: string) => {
+			const { error } = await supabase.from('participants').delete().eq('id', participantId)
 			if (error) throw error
 		},
 		onSuccess: invalidate,
@@ -134,9 +125,7 @@ export function ParticipantsPanel({
 							<Select<string>
 								aria-label={t('bracket.seed')}
 								value={player.seed === null ? '' : String(player.seed)}
-								onChange={(v) =>
-									setSeed.mutate({ userId: player.user_id, seed: v ? Number(v) : null })
-								}
+								onChange={(v) => setSeed.mutate({ id: player.id, seed: v ? Number(v) : null })}
 								options={[
 									{ value: '', label: `${t('bracket.seed')}: —` },
 									...Array.from(
@@ -156,7 +145,7 @@ export function ParticipantsPanel({
 							type="button"
 							aria-label={t('participants.remove')}
 							title={t('participants.remove')}
-							onClick={() => remove.mutate(player.user_id)}
+							onClick={() => remove.mutate(player.id)}
 							className="flex size-8 items-center justify-center rounded-(--radius-sm) text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
 						>
 							✕

@@ -54,9 +54,7 @@ function useTournament(id: string, withLevels: boolean) {
 					supabase.from('tournaments').select('*').eq('id', id).maybeSingle(),
 					supabase
 						.from('participants')
-						.select(
-							'id, kind, name, seed, final_place, is_reserve, group_no, registered_at, legacy_pair_id',
-						)
+						.select('id, kind, name, seed, final_place, is_reserve, group_no, registered_at')
 						.eq('tournament_id', id)
 						.order('registered_at'),
 					supabase
@@ -158,20 +156,14 @@ export function TournamentPage() {
 
 	const register = useMutation({
 		mutationFn: async () => {
-			const { error } = await supabase
-				.from('tournament_players')
-				.insert({ tournament_id: id, user_id: session?.user.id as string })
+			const { error } = await supabase.rpc('register_participant', { p_tournament: id })
 			if (error) throw error
 		},
 		onSuccess: invalidate,
 	})
 	const unregister = useMutation({
 		mutationFn: async () => {
-			const { error } = await supabase
-				.from('tournament_players')
-				.delete()
-				.eq('tournament_id', id)
-				.eq('user_id', session?.user.id as string)
+			const { error } = await supabase.rpc('leave_tournament', { p_tournament: id })
 			if (error) throw error
 		},
 		onSuccess: invalidate,
@@ -317,7 +309,7 @@ export function TournamentPage() {
 			const { error: e1 } = await supabase.from('matches').delete().eq('tournament_id', id)
 			if (e1) throw e1
 			const { error: e2 } = await supabase
-				.from('tournament_players')
+				.from('participants')
 				.update({ final_place: null, group_no: null })
 				.eq('tournament_id', id)
 			if (e2) throw e2
@@ -372,7 +364,7 @@ export function TournamentPage() {
 	const names: NameMap = data?.names ?? {}
 	// names of USERS — roster panels, proposals
 	const userNames: NameMap = data?.userNames ?? {}
-	/** singles roster rows: participant + its user (writes still target tournament_players) */
+	/** singles roster rows: a side + the user behind it */
 	const rosterRow = (p: (typeof allParticipants)[number]): Participant => ({
 		id: p.id,
 		user_id: membersOf(members, p.id)[0]?.user_id ?? '',
@@ -388,11 +380,6 @@ export function TournamentPage() {
 	const myReserveIndex = reserveParticipants.findIndex((p) => p.id === myParticipantId)
 	const isFull =
 		tournament.max_participants !== null && mainParticipants.length >= tournament.max_participants
-	/** side name for a user id (proposals store the captain's user id until M5) */
-	const sideNameOfUser = (uid: string) => {
-		const pid = participantOfUser(members, uid)
-		return (pid && names[pid]?.name) || userNames[uid]?.name || '—'
-	}
 	const registrationOpen = tournament.status === 'registration'
 	const isGroups = tournament.format === 'groups_knockout'
 	const groupMatches = matches.filter((m) => m.stage === 'group')
@@ -739,7 +726,7 @@ export function TournamentPage() {
 							<div className="flex flex-col gap-1">
 								<span className="text-xs text-text-muted">
 									{t('result.opponentProposed', {
-										winner: sideNameOfUser(myProposal.proposal.winner_id),
+										winner: names[myProposal.proposal.winner_side_id]?.name ?? '—',
 										score: myProposal.proposal.score ?? 'w/o',
 									})}
 								</span>

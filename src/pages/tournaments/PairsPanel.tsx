@@ -10,8 +10,6 @@ import type { NameMap } from './Bracket'
 export type Pair = {
 	/** participant (side) id */
 	id: string
-	/** tournament_pairs id — pair writes still target the legacy tables until M5 */
-	legacyPairId: string | null
 	/** member user ids, captain first */
 	members: string[]
 	sum: number | null
@@ -38,7 +36,6 @@ export function buildPairs(
 					: null
 			return {
 				id: p.id,
-				legacyPairId: p.legacy_pair_id,
 				members: ms,
 				sum,
 				seed: p.seed,
@@ -84,46 +81,28 @@ export function PairsPanel({
 
 	const newPair = useMutation({
 		mutationFn: async () => {
-			const { data: pair, error: e1 } = await supabase
-				.from('tournament_pairs')
-				.insert({ tournament_id: tournamentId })
-				.select('id')
-				.single()
-			if (e1) throw e1
-			const { error: e2 } = await supabase
-				.from('tournament_players')
-				.insert({ tournament_id: tournamentId, user_id: myId as string, pair_id: pair.id })
-			if (e2) throw e2
+			const { error } = await supabase.rpc('register_participant', { p_tournament: tournamentId })
+			if (error) throw error
 		},
 		onSuccess: invalidate,
 	})
 	const join = useMutation({
-		mutationFn: async (pairId: string) => {
-			const { error } = await supabase
-				.from('tournament_players')
-				.insert({ tournament_id: tournamentId, user_id: myId as string, pair_id: pairId })
+		mutationFn: async (participantId: string) => {
+			const { error } = await supabase.rpc('join_participant', { p_participant: participantId })
 			if (error) throw error
 		},
 		onSuccess: invalidate,
 	})
 	const leave = useMutation({
 		mutationFn: async () => {
-			const { error } = await supabase
-				.from('tournament_players')
-				.delete()
-				.eq('tournament_id', tournamentId)
-				.eq('user_id', myId as string)
+			const { error } = await supabase.rpc('leave_tournament', { p_tournament: tournamentId })
 			if (error) throw error
 		},
 		onSuccess: invalidate,
 	})
 	const removePair = useMutation({
-		mutationFn: async (pairId: string) => {
-			const { error } = await supabase
-				.from('tournament_players')
-				.delete()
-				.eq('tournament_id', tournamentId)
-				.eq('pair_id', pairId)
+		mutationFn: async (participantId: string) => {
+			const { error } = await supabase.from('participants').delete().eq('id', participantId)
 			if (error) throw error
 		},
 		onSuccess: invalidate,
@@ -229,7 +208,7 @@ export function PairsPanel({
 											type="button"
 											aria-label={t('participants.remove')}
 											title={t('participants.remove')}
-											onClick={() => pair.legacyPairId && removePair.mutate(pair.legacyPairId)}
+											onClick={() => removePair.mutate(pair.id)}
 											className="flex size-8 items-center justify-center rounded-(--radius-sm) text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
 										>
 											✕

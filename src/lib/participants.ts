@@ -3,15 +3,7 @@ import type { Database } from './database.types'
 
 export type ParticipantRow = Pick<
 	Database['public']['Tables']['participants']['Row'],
-	| 'id'
-	| 'kind'
-	| 'name'
-	| 'seed'
-	| 'final_place'
-	| 'is_reserve'
-	| 'group_no'
-	| 'registered_at'
-	| 'legacy_pair_id'
+	'id' | 'kind' | 'name' | 'seed' | 'final_place' | 'is_reserve' | 'group_no' | 'registered_at'
 >
 export type MemberRow = Pick<
 	Database['public']['Tables']['participant_members']['Row'],
