@@ -25,6 +25,9 @@ const ContactPage = lazy(() =>
 	import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })),
 )
 const FaqPage = lazy(() => import('./pages/FaqPage').then((m) => ({ default: m.FaqPage })))
+const FriendlyPage = lazy(() =>
+	import('./pages/friendly/FriendlyPage').then((m) => ({ default: m.FriendlyPage })),
+)
 const NotificationsPage = lazy(() =>
 	import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
 )
@@ -79,6 +82,7 @@ export default function App() {
 									{/* members only */}
 									<Route element={<RequireAuth />}>
 										<Route path="notifications" element={<NotificationsPage />} />
+										<Route path="friendly" element={<FriendlyPage />} />
 										<Route path="players" element={<PlayersPage />} />
 										<Route path="players/:id" element={<PlayerProfilePage />} />
 										<Route path="players/:id/:section" element={<ProfileSectionPage />} />

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../lib/auth'
 import { unreadCount, useNotifications } from '../lib/notifications'
-import { Spinner } from './ui'
+import { Spinner, TennisBallIcon } from './ui'
 import {
 	ArchiveIcon,
 	BellIcon,
@@ -37,6 +37,7 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 		labelKey: 'nav.groupCommunity',
 		items: [
 			{ to: '/notifications', key: 'nav.notifications', icon: BellIcon, access: 'user' },
+			{ to: '/friendly', key: 'nav.friendly', icon: TennisBallIcon, access: 'user' },
 			{ to: '/players', key: 'nav.players', icon: UsersIcon, access: 'user' },
 			{ to: '/me', key: 'nav.profile', icon: UserIcon, access: 'user' },
 		],

@@ -15,11 +15,18 @@ export type NotificationKind =
 	| 'deadline_soon'
 	| 'match_overdue'
 	| 'friendly_created'
+	| 'friendly_invite'
+	| 'friendly_join'
+	| 'friendly_accepted'
+	| 'friendly_declined'
+	| 'removed_from_tournament'
 
 export type NotificationPayload = {
 	winner_id?: string
 	score?: string | null
 	proposed_by?: string
+	requested_by?: string
+	request_id?: string
 	responded_by?: string
 	rejected_by?: string
 	scheduled_at?: string | null

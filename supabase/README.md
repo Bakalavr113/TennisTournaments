@@ -33,3 +33,7 @@
 ## Міграція 31.08 (M6 — товариські матчі)
 
 `20260831130000_standalone_matches.sql` — матч без турніру: `matches.tournament_id` nullable, RPC `create_friendly_match`/`cancel_friendly_match`, guard турнірної логіки в `submit/propose_match_result`, `user_recent_matches` через LEFT JOIN. Результат підтверджується стандартним propose→confirm. Застосовано на dev, smoke пройшов.
+
+## Міграція 31.08 (M7 — згода і пошук суперника)
+
+`20260831140000_friendly_requests.sql` — виклик приймається суперником (`respond_friendly_invite`), відкритий матч «шукаю суперника» (`create_friendly_match()` без аргументу) + запити на приєднання з підтвердженням хоста (`request_join_friendly`/`respond_friendly_join`), таблиця `friendly_requests`, сповіщення `friendly_invite/friendly_join/friendly_accepted/friendly_declined` і `removed_from_tournament` (зняття з турніру не власною дією). Застосовано на dev, smoke пройшов.

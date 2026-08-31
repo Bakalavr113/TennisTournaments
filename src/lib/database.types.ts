@@ -57,6 +57,58 @@ export type Database = {
 					},
 				]
 			}
+			friendly_requests: {
+				Row: {
+					created_at: string
+					id: string
+					kind: Database['public']['Enums']['friendly_request_kind']
+					match_id: string
+					requested_by: string
+					status: Database['public']['Enums']['proposal_status']
+					user_id: string
+				}
+				Insert: {
+					created_at?: string
+					id?: string
+					kind: Database['public']['Enums']['friendly_request_kind']
+					match_id: string
+					requested_by: string
+					status?: Database['public']['Enums']['proposal_status']
+					user_id: string
+				}
+				Update: {
+					created_at?: string
+					id?: string
+					kind?: Database['public']['Enums']['friendly_request_kind']
+					match_id?: string
+					requested_by?: string
+					status?: Database['public']['Enums']['proposal_status']
+					user_id?: string
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'friendly_requests_match_id_fkey'
+						columns: ['match_id']
+						isOneToOne: false
+						referencedRelation: 'matches'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'friendly_requests_user_id_fkey'
+						columns: ['user_id']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+					{
+						foreignKeyName: 'friendly_requests_requested_by_fkey'
+						columns: ['requested_by']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+				]
+			}
 			match_result_proposals: {
 				Row: {
 					created_at: string
@@ -737,7 +789,16 @@ export type Database = {
 				}[]
 			}
 			cancel_friendly_match: { Args: { p_match_id: string }; Returns: undefined }
-			create_friendly_match: { Args: { p_opponent: string }; Returns: string }
+			create_friendly_match: { Args: { p_opponent?: string }; Returns: string }
+			request_join_friendly: { Args: { p_match_id: string }; Returns: undefined }
+			respond_friendly_invite: {
+				Args: { p_accept: boolean; p_match_id: string }
+				Returns: undefined
+			}
+			respond_friendly_join: {
+				Args: { p_accept: boolean; p_request_id: string }
+				Returns: undefined
+			}
 			delete_own_account: { Args: never; Returns: undefined }
 			get_opponent_contact: {
 				Args: { p_match_id: string }
@@ -770,6 +831,7 @@ export type Database = {
 		}
 		Enums: {
 			discipline_type: 'singles' | 'doubles'
+			friendly_request_kind: 'invite' | 'join'
 			gender_type: 'male' | 'female' | 'other'
 			match_stage: 'main' | 'lower' | 'group'
 			match_status: 'pending' | 'scheduled' | 'finished' | 'walkover'
@@ -915,6 +977,7 @@ export const Constants = {
 	public: {
 		Enums: {
 			discipline_type: ['singles', 'doubles'],
+			friendly_request_kind: ['invite', 'join'],
 			gender_type: ['male', 'female', 'other'],
 			match_stage: ['main', 'lower', 'group'],
 			match_status: ['pending', 'scheduled', 'finished', 'walkover'],

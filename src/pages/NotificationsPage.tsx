@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -13,6 +14,7 @@ import {
 	useNotifications,
 	useRespondResult,
 } from '../lib/notifications'
+import { supabase } from '../lib/supabase'
 
 type Tab = 'requests' | 'info'
 
@@ -24,6 +26,30 @@ export function NotificationsPage() {
 	const { data, isLoading } = useNotifications(!!session)
 	const markRead = useMarkRead()
 	const respond = useRespondResult()
+	const queryClient = useQueryClient()
+	/** accept / decline a friendly invite (id = match) or join request (id = request) */
+	const friendly = useMutation({
+		mutationFn: async ({
+			kind,
+			id,
+			accept,
+		}: {
+			kind: 'friendly_invite' | 'friendly_join'
+			id: string
+			accept: boolean
+		}) => {
+			const { error } =
+				kind === 'friendly_invite'
+					? await supabase.rpc('respond_friendly_invite', { p_match_id: id, p_accept: accept })
+					: await supabase.rpc('respond_friendly_join', { p_request_id: id, p_accept: accept })
+			if (error) throw error
+		},
+		onSuccess: () =>
+			Promise.all([
+				queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+				queryClient.invalidateQueries({ queryKey: ['friendly'] }),
+			]),
+	})
 
 	const rows = data?.rows ?? []
 	const requests = useMemo(() => rows.filter((n) => n.type === 'request'), [rows])
@@ -48,7 +74,11 @@ export function NotificationsPage() {
 	const list = tab === 'requests' ? requests : info
 	const who = (id?: string | null) => (id ? (data?.names[id] ?? '—') : '—')
 	const title = (n: NotificationRow) =>
-		n.tournament_id ? (data?.titles[n.tournament_id] ?? '') : ''
+		n.tournament_id
+			? (data?.titles[n.tournament_id] ?? '')
+			: n.match_id
+				? t('profile.friendlyMatch')
+				: ''
 
 	const text = (n: NotificationRow) => {
 		const p = n.payload as NotificationPayload
@@ -56,7 +86,7 @@ export function NotificationsPage() {
 		const vars = {
 			tournament: title(n),
 			winner: who(p.winner_id),
-			by: who(p.proposed_by ?? p.responded_by ?? p.rejected_by),
+			by: who(p.proposed_by ?? p.requested_by ?? p.responded_by ?? p.rejected_by),
 			score: p.score ?? 'w/o',
 			when: fmtDateTime(p.scheduled_at ?? p.deadline_at),
 			court: p.court ? `, ${t('groups.court', { n: p.court }).toLowerCase()}` : '',
@@ -149,6 +179,68 @@ export function NotificationsPage() {
 											)}
 										</div>
 									)}
+									{open && kind === 'friendly_invite' && n.match_id && (
+										<div className="flex flex-wrap gap-2">
+											<Button
+												size="sm"
+												loading={friendly.isPending}
+												onClick={() =>
+													friendly.mutate({ kind, id: n.match_id as string, accept: true })
+												}
+											>
+												{t('friendly.accept')}
+											</Button>
+											<Button
+												size="sm"
+												variant="secondary"
+												loading={friendly.isPending}
+												onClick={() =>
+													friendly.mutate({ kind, id: n.match_id as string, accept: false })
+												}
+											>
+												{t('friendly.decline')}
+											</Button>
+											{friendly.isError && (
+												<span className="text-xs text-danger">{t('common.error')}</span>
+											)}
+										</div>
+									)}
+									{open &&
+										kind === 'friendly_join' &&
+										(n.payload as NotificationPayload).request_id && (
+											<div className="flex flex-wrap gap-2">
+												<Button
+													size="sm"
+													loading={friendly.isPending}
+													onClick={() =>
+														friendly.mutate({
+															kind,
+															id: (n.payload as NotificationPayload).request_id as string,
+															accept: true,
+														})
+													}
+												>
+													{t('friendly.accept')}
+												</Button>
+												<Button
+													size="sm"
+													variant="secondary"
+													loading={friendly.isPending}
+													onClick={() =>
+														friendly.mutate({
+															kind,
+															id: (n.payload as NotificationPayload).request_id as string,
+															accept: false,
+														})
+													}
+												>
+													{t('friendly.decline')}
+												</Button>
+												{friendly.isError && (
+													<span className="text-xs text-danger">{t('common.error')}</span>
+												)}
+											</div>
+										)}
 									{open && (kind === 'result_dispute' || kind === 'match_overdue') && link && (
 										<div>
 											<Button
