@@ -923,6 +923,10 @@ export type Database = {
 				Args: { p_accept: boolean; p_request_id: string }
 				Returns: undefined
 			}
+			create_friendly_doubles: {
+				Args: { p_opp1: string; p_opp2: string; p_partner: string }
+				Returns: string
+			}
 			create_guest_match: { Args: never; Returns: string }
 			delete_own_account: { Args: never; Returns: undefined }
 			get_opponent_contact: {

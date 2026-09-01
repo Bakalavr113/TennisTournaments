@@ -232,7 +232,10 @@ export function FriendlyMatchesCard() {
 					const guest = !!m.side2_id && guests.has(m.side2_id)
 					const sideName = (sid: string | null) =>
 						sid && guests.has(sid) ? t('friendly.guest') : (names[sid ?? '']?.name ?? '—')
-					const invite = requests.find((r) => r.match_id === m.id && r.kind === 'invite')
+					const myInvite = requests.find(
+						(r) => r.match_id === m.id && r.kind === 'invite' && r.user_id === myId,
+					)
+					const hasInvites = requests.some((r) => r.match_id === m.id && r.kind === 'invite')
 					const joinRequests = requests.filter((r) => r.match_id === m.id && r.kind === 'join')
 					const pr = proposals[m.id]
 					const pending = pr?.status === 'pending'
@@ -252,7 +255,7 @@ export function FriendlyMatchesCard() {
 										sideName(m.side2_id)
 									)}
 								</span>
-								{m.status === 'pending' && !seek && invite?.user_id === myId && (
+								{m.status === 'pending' && !seek && myInvite && (
 									<span className="flex items-center gap-2">
 										<Button
 											size="sm"
@@ -271,7 +274,7 @@ export function FriendlyMatchesCard() {
 										</Button>
 									</span>
 								)}
-								{m.status === 'pending' && !seek && invite && invite.user_id !== myId && (
+								{m.status === 'pending' && !seek && !myInvite && hasInvites && (
 									<Badge tone="accent">{t('friendly.awaitingAccept')}</Badge>
 								)}
 								{m.status === 'scheduled' && mineProposed && (
@@ -338,7 +341,7 @@ export function FriendlyMatchesCard() {
 										{t('result.propose')}
 									</Button>
 								)}
-								{!(m.status === 'pending' && invite?.user_id === myId) && (
+								{!(m.status === 'pending' && myInvite) && (
 									<button
 										type="button"
 										aria-label={t('friendly.cancel')}
@@ -495,6 +498,80 @@ function AssignGuestModal({ match, onClose }: { match: MatchRow; onClose: () => 
 	)
 }
 
+/** Парний товариський: партнер + двоє суперників, згода всіх трьох. */
+function DoublesModal({ onClose }: { onClose: () => void }) {
+	const { t } = useTranslation()
+	const { session } = useAuth()
+	const invalidate = useInvalidateFriendly()
+	const [partner, setPartner] = useState('')
+	const [opp1, setOpp1] = useState('')
+	const [opp2, setOpp2] = useState('')
+	const { data: candidates } = useQuery({
+		queryKey: ['players'],
+		queryFn: async () => {
+			const { data, error } = await supabase.from('profiles').select('*')
+			if (error) throw error
+			return data
+		},
+	})
+	const options = (candidates ?? [])
+		.filter((p) => p.id !== session?.user.id && !p.is_banned && p.is_onboarding_finished)
+		.map((p) => ({ value: p.id, label: `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() }))
+		.sort((a, b) => a.label.localeCompare(b.label, 'uk'))
+	const picked = [partner, opp1, opp2]
+	const valid = picked.every(Boolean) && new Set(picked).size === 3
+	const create = useMutation({
+		mutationFn: async () => {
+			const { error } = await supabase.rpc('create_friendly_doubles', {
+				p_partner: partner,
+				p_opp1: opp1,
+				p_opp2: opp2,
+			})
+			if (error) throw error
+		},
+		onSuccess: async () => {
+			await invalidate()
+			onClose()
+		},
+	})
+	const pick = (label: string, value: string, onChange: (v: string) => void, exclude: string[]) => (
+		<Select<string>
+			aria-label={label}
+			value={value}
+			onChange={onChange}
+			options={[
+				{ value: '', label },
+				...options.filter((o) => !exclude.includes(o.value) || o.value === value),
+			]}
+		/>
+	)
+	return (
+		<Modal
+			open
+			onClose={onClose}
+			title={t('friendly.doubles')}
+			footer={
+				<>
+					<Button variant="secondary" onClick={onClose}>
+						{t('settings.cancel')}
+					</Button>
+					<Button loading={create.isPending} disabled={!valid} onClick={() => create.mutate()}>
+						{t('friendly.challenge')}
+					</Button>
+				</>
+			}
+		>
+			<div className="flex flex-col gap-3">
+				<p className="text-sm text-text-muted">{t('friendly.doublesHint')}</p>
+				{pick(t('friendly.partner'), partner, setPartner, picked)}
+				{pick(t('friendly.opponentN', { n: 1 }), opp1, setOpp1, picked)}
+				{pick(t('friendly.opponentN', { n: 2 }), opp2, setOpp2, picked)}
+				{create.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
+			</div>
+		</Modal>
+	)
+}
+
 /** /friendly: my matches + the open-seeks board. */
 export function FriendlyPage() {
 	const { t } = useTranslation()
@@ -505,6 +582,7 @@ export function FriendlyPage() {
 	const canAct = !!session && profileComplete && !profile?.is_banned
 
 	const [seekOpen, setSeekOpen] = useState(false)
+	const [doublesOpen, setDoublesOpen] = useState(false)
 	const [levelMin, setLevelMin] = useState('')
 	const [levelMax, setLevelMax] = useState('')
 	const seek = useMutation({
@@ -554,6 +632,9 @@ export function FriendlyPage() {
 							onClick={() => guest.mutate()}
 						>
 							{t('friendly.guestMatch')}
+						</Button>
+						<Button size="sm" variant="secondary" onClick={() => setDoublesOpen(true)}>
+							{t('friendly.doubles')}
 						</Button>
 						<Button size="sm" onClick={() => setSeekOpen(true)}>
 							{t('friendly.seek')}
@@ -623,6 +704,7 @@ export function FriendlyPage() {
 					})}
 				</ul>
 			)}
+			{doublesOpen && <DoublesModal onClose={() => setDoublesOpen(false)} />}
 			<Modal
 				open={seekOpen}
 				onClose={() => setSeekOpen(false)}
