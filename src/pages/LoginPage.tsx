@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router'
-import { BackLink, Button, Card, Input, OtpInput, PhoneInput, Tabs } from '../components/ui'
+import { BackLink, Button, Card, Input, OtpInput, PhoneInput } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 
@@ -150,19 +150,6 @@ export function LoginPage() {
 					</div>
 				</div>
 
-				<Tabs<Mode>
-					tabs={[
-						{ value: 'email', label: t('auth.tabEmail') },
-						{ value: 'phone', label: t('auth.tabPhone') },
-					]}
-					value={mode}
-					onChange={(m) => {
-						setMode(m)
-						setError('')
-						setNotice('')
-					}}
-				/>
-
 				{mode === 'email' ? (
 					<form
 						className="flex flex-col gap-4"
@@ -193,32 +180,47 @@ export function LoginPage() {
 							hint={signup ? t('auth.passwordHint') : undefined}
 							error={error || undefined}
 						/>
-						{notice && <p className="text-sm text-primary">{notice}</p>}
-						<Button type="submit" loading={loading} size="lg">
-							{signup ? t('auth.signup') : t('auth.signin')}
-						</Button>
+						{notice && (
+							<p className="rounded-(--radius-md) bg-primary/10 px-3 py-2 text-sm text-primary">
+								{notice}
+							</p>
+						)}
+						<div className="flex flex-col gap-2">
+							<Button type="submit" loading={loading} size="lg">
+								{signup ? t('auth.signup') : t('auth.signin')}
+							</Button>
+							{!signup && (
+								<button
+									type="button"
+									onClick={resetPassword}
+									className="self-end text-xs text-text-muted underline-offset-2 hover:text-text hover:underline"
+								>
+									{t('auth.forgot')}
+								</button>
+							)}
+						</div>
+						<div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-text-muted">
+							<span className="h-px flex-1 bg-border" />
+							{t('auth.or')}
+							<span className="h-px flex-1 bg-border" />
+						</div>
 						<Button type="button" variant="secondary" onClick={signInGoogle}>
 							{t('auth.google')}
 						</Button>
-						<div className="flex items-center justify-between">
-							<Button
+						<p className="text-center text-sm text-text-muted">
+							{signup ? t('auth.haveAccountQ') : t('auth.noAccountQ')}{' '}
+							<button
 								type="button"
-								variant="ghost"
-								size="sm"
 								onClick={() => {
 									setSignup((v) => !v)
 									setError('')
 									setNotice('')
 								}}
+								className="font-medium text-primary hover:underline"
 							>
-								{signup ? t('auth.haveAccount') : t('auth.noAccount')}
-							</Button>
-							{!signup && (
-								<Button type="button" variant="ghost" size="sm" onClick={resetPassword}>
-									{t('auth.forgot')}
-								</Button>
-							)}
-						</div>
+								{signup ? t('auth.signin') : t('auth.signup')}
+							</button>
+						</p>
 					</form>
 				) : step === 'phone' ? (
 					<form
@@ -273,6 +275,19 @@ export function LoginPage() {
 						</div>
 					</form>
 				)}
+				<div className="border-t border-border pt-3">
+					<button
+						type="button"
+						onClick={() => {
+							setMode(mode === 'email' ? 'phone' : 'email')
+							setError('')
+							setNotice('')
+						}}
+						className="w-full text-center text-xs text-text-muted underline-offset-2 hover:text-text hover:underline"
+					>
+						{mode === 'email' ? t('auth.tabPhone') : t('auth.tabEmail')}
+					</button>
+				</div>
 			</Card>
 		</div>
 	)

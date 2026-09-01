@@ -36,10 +36,16 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 	{
 		labelKey: 'nav.groupCommunity',
 		items: [
-			{ to: '/notifications', key: 'nav.notifications', icon: BellIcon, access: 'user' },
 			{ to: '/friendly', key: 'nav.friendly', icon: TennisBallIcon, access: 'user' },
 			{ to: '/players', key: 'nav.players', icon: UsersIcon, access: 'user' },
+		],
+	},
+	{
+		labelKey: 'nav.groupPersonal',
+		items: [
+			{ to: '/notifications', key: 'nav.notifications', icon: BellIcon, access: 'user' },
 			{ to: '/me', key: 'nav.profile', icon: UserIcon, access: 'user' },
+			{ to: '/settings', key: 'nav.settingsShort', icon: SettingsIcon, access: 'user' },
 		],
 	},
 	{
@@ -52,7 +58,6 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 const utilityItems: NavItem[] = [
 	{ to: '/faq', key: 'nav.faq', icon: HelpIcon, access: 'guest' },
 	{ to: '/contact', key: 'nav.contact', icon: MailIcon, access: 'guest' },
-	{ to: '/settings', key: 'nav.settings', icon: SettingsIcon, access: 'user' },
 ]
 
 function itemVisible(item: NavItem, session: boolean, isAdmin: boolean) {

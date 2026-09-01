@@ -86,6 +86,7 @@ export function TrainingsCard() {
 					{t('trainings.add')}
 				</Button>
 			</div>
+			<p className="text-xs text-text-muted">{t('trainings.why')}</p>
 			{(rows ?? []).length === 0 ? (
 				<p className="text-sm text-text-muted">{t('trainings.empty')}</p>
 			) : (

@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { RequireAdmin, RequireAuth } from './components/guards'
+import { InstallHint } from './components/InstallHint'
 import { UpdateBanner } from './components/UpdateBanner'
 import { Spinner } from './components/ui'
 import { AuthProvider } from './lib/auth'
@@ -66,6 +67,7 @@ export default function App() {
 	return (
 		<QueryClientProvider client={queryClient}>
 			<AuthProvider>
+				<InstallHint />
 				<BrowserRouter>
 					<ErrorBoundary>
 						<Suspense fallback={<PageFallback />}>

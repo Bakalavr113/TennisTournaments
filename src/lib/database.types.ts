@@ -228,6 +228,10 @@ export type Database = {
 					level_min: number | null
 					loser_to_match_id: string | null
 					loser_to_slot: number | null
+					is_open: boolean | null
+					location: string | null
+					note: string | null
+					rated: boolean
 					next_match_id: string | null
 					overdue_notified_at: string | null
 					placement_from: number | null
@@ -253,6 +257,10 @@ export type Database = {
 					level_min?: number | null
 					loser_to_match_id?: string | null
 					loser_to_slot?: number | null
+					is_open?: boolean | null
+					location?: string | null
+					note?: string | null
+					rated?: boolean
 					next_match_id?: string | null
 					overdue_notified_at?: string | null
 					placement_from?: number | null
@@ -278,6 +286,10 @@ export type Database = {
 					level_min?: number | null
 					loser_to_match_id?: string | null
 					loser_to_slot?: number | null
+					is_open?: boolean | null
+					location?: string | null
+					note?: string | null
+					rated?: boolean
 					next_match_id?: string | null
 					overdue_notified_at?: string | null
 					placement_from?: number | null
@@ -922,6 +934,18 @@ export type Database = {
 			respond_friendly_join: {
 				Args: { p_accept: boolean; p_request_id: string }
 				Returns: undefined
+			}
+			create_friendly_event: {
+				Args: {
+					p_level_max?: number
+					p_level_min?: number
+					p_location?: string
+					p_note?: string
+					p_open: boolean
+					p_rated?: boolean
+					p_scheduled_at?: string
+				}
+				Returns: string
 			}
 			create_friendly_doubles: {
 				Args: { p_opp1: string; p_opp2: string; p_partner: string }

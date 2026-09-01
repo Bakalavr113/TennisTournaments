@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
 	CartesianGrid,
@@ -9,7 +10,8 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
-import { Card } from '../../components/ui'
+import { Card, RangePicker } from '../../components/ui'
+import { type DateRange, inRange, type RangeKey, rangeFor } from '../../lib/analytics'
 import { supabase } from '../../lib/supabase'
 
 const axisTick = { fontSize: 11, fill: 'var(--color-text-muted)' }
@@ -36,8 +38,11 @@ export function RatingChartCard({ userId }: { userId: string }) {
 			return data ?? []
 		},
 	})
-	const rows = data ?? []
-	if (rows.length < 2) return null
+	const [rangeKey, setRangeKey] = useState<RangeKey>('year')
+	const [custom, setCustom] = useState<DateRange>({ from: null, to: null })
+	const range = useMemo(() => rangeFor(rangeKey, new Date(), custom), [rangeKey, custom])
+	const rows = (data ?? []).filter((r) => inRange(r.created_at, range))
+	if ((data ?? []).length < 2) return null
 
 	// one chart row per timestamp; carry the last known value of the other line forward
 	const points: { name: string; singles?: number; doubles?: number }[] = []
@@ -55,7 +60,17 @@ export function RatingChartCard({ userId }: { userId: string }) {
 
 	return (
 		<Card className="flex flex-col gap-2 p-5">
-			<span className="text-sm font-medium">{t('rating.chart')}</span>
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<span className="text-sm font-medium">{t('rating.chart')}</span>
+				<RangePicker
+					value={rangeKey}
+					custom={custom}
+					onChange={(key, c) => {
+						setRangeKey(key)
+						setCustom(c)
+					}}
+				/>
+			</div>
 			<div className="h-44">
 				<ResponsiveContainer width="100%" height="100%">
 					<LineChart data={points}>

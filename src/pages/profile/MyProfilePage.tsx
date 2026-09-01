@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { BackLink, SettingsIcon } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
-import { FriendlyMatchesCard } from '../friendly/FriendlyPage'
 import { ProfileHeader } from './ProfileHeader'
 import { RatingChartCard } from './RatingChartCard'
 import { StatsTab } from './StatsTab'
@@ -30,7 +29,6 @@ export function MyProfilePage() {
 					</Link>
 				}
 			/>
-			<FriendlyMatchesCard />
 			<TrainingsCard />
 			<RatingChartCard userId={profile.id} />
 			<StatsTab profile={profile} basePath="/me" />
