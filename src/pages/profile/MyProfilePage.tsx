@@ -4,6 +4,7 @@ import { BackLink, SettingsIcon } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { FriendlyMatchesCard } from '../friendly/FriendlyPage'
 import { ProfileHeader } from './ProfileHeader'
+import { RatingChartCard } from './RatingChartCard'
 import { StatsTab } from './StatsTab'
 import { TrainingsCard } from './TrainingsCard'
 
@@ -31,6 +32,7 @@ export function MyProfilePage() {
 			/>
 			<FriendlyMatchesCard />
 			<TrainingsCard />
+			<RatingChartCard userId={profile.id} />
 			<StatsTab profile={profile} basePath="/me" />
 		</section>
 	)

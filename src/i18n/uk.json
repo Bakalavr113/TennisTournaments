@@ -564,7 +564,8 @@
 		"provisional": "попередній",
 		"sort": "За рейтингом",
 		"singlesShort": "од.",
-		"doublesShort": "пар."
+		"doublesShort": "пар.",
+		"chart": "Динаміка рейтингу"
 	},
 	"trainings": {
 		"title": "Тренування",

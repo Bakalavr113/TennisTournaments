@@ -1,0 +1,95 @@
+import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import {
+	CartesianGrid,
+	Line,
+	LineChart,
+	ResponsiveContainer,
+	Tooltip,
+	XAxis,
+	YAxis,
+} from 'recharts'
+import { Card } from '../../components/ui'
+import { supabase } from '../../lib/supabase'
+
+const axisTick = { fontSize: 11, fill: 'var(--color-text-muted)' }
+const tooltipStyle = {
+	background: 'var(--color-surface)',
+	border: '1px solid var(--color-border)',
+	borderRadius: 8,
+	fontSize: 12,
+}
+
+/** Динаміка рейтингу (rating_history): одна точка на перерахунок, лінії singles/doubles. */
+export function RatingChartCard({ userId }: { userId: string }) {
+	const { t } = useTranslation()
+	const { data } = useQuery({
+		queryKey: ['rating-history', userId],
+		queryFn: async () => {
+			const { data, error } = await supabase
+				.from('rating_history')
+				.select('discipline, rating_after, created_at')
+				.eq('user_id', userId)
+				.order('created_at')
+				.limit(200)
+			if (error) throw error
+			return data ?? []
+		},
+	})
+	const rows = data ?? []
+	if (rows.length < 2) return null
+
+	// one chart row per timestamp; carry the last known value of the other line forward
+	const points: { name: string; singles?: number; doubles?: number }[] = []
+	let s: number | undefined
+	let d: number | undefined
+	for (const r of rows) {
+		if (r.discipline === 'singles') s = r.rating_after
+		else d = r.rating_after
+		points.push({
+			name: new Date(r.created_at).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' }),
+			singles: s,
+			doubles: d,
+		})
+	}
+
+	return (
+		<Card className="flex flex-col gap-2 p-5">
+			<span className="text-sm font-medium">{t('rating.chart')}</span>
+			<div className="h-44">
+				<ResponsiveContainer width="100%" height="100%">
+					<LineChart data={points}>
+						<CartesianGrid vertical={false} stroke="var(--color-border)" strokeOpacity={0.5} />
+						<XAxis
+							dataKey="name"
+							tickLine={false}
+							axisLine={false}
+							tick={axisTick}
+							minTickGap={24}
+						/>
+						<YAxis domain={[1, 7]} width={28} tickLine={false} axisLine={false} tick={axisTick} />
+						<Tooltip contentStyle={tooltipStyle} />
+						<Line
+							type="monotone"
+							dataKey="singles"
+							name={t('settings.singles')}
+							stroke="var(--chart-win)"
+							strokeWidth={2}
+							dot={false}
+							connectNulls
+						/>
+						<Line
+							type="monotone"
+							dataKey="doubles"
+							name={t('settings.doubles')}
+							stroke="var(--chart-loss)"
+							strokeWidth={2}
+							dot={false}
+							connectNulls
+						/>
+					</LineChart>
+				</ResponsiveContainer>
+			</div>
+		</Card>
+	)
+}

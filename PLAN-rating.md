@@ -67,4 +67,4 @@ rating_history   id, user_id, discipline, match_id → matches (set null),
 ## Етапи
 - R1 ☑ таблиці + recalc + тригер + бекфіл (v1) · R1.1 ☑ формула v2 за UTR-методологією (30 матчів, правило 2.0, w_format/w_gap/w_rel)
 - R2 ☑ UI: чіп у профілі, значення і сортування у списку гравців
-- R3 ☐ графік динаміки в профілі; сторінка ladder — за потреби
+- R3 ☑ графік динаміки в профілі (rating_history, лінії singles/doubles); сторінка ladder — за потреби

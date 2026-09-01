@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
 import { ChallengeButton } from '../friendly/FriendlyPage'
 import { ProfileHeader } from './ProfileHeader'
+import { RatingChartCard } from './RatingChartCard'
 import { StatsTab } from './StatsTab'
 import { fmtDate, LOSS, WIN } from './useProfileData'
 
@@ -136,6 +137,7 @@ export function PlayerProfilePage() {
 			{session && (
 				<HeadToHead me={session.user.id} other={id} otherName={profile.first_name ?? '—'} />
 			)}
+			<RatingChartCard userId={id} />
 			<StatsTab profile={profile} basePath={`/players/${id}`} />
 		</section>
 	)
