@@ -558,5 +558,12 @@
 		"levelBadge": "рівень {{range}}",
 		"scoreUntil": "рахунок до {{date}}",
 		"levelBlocked": "Ваш рівень поза діапазоном"
+	},
+	"rating": {
+		"chip": "Рейтинг",
+		"provisional": "попередній",
+		"sort": "За рейтингом",
+		"singlesShort": "од.",
+		"doublesShort": "пар."
 	}
 }

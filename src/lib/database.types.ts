@@ -534,6 +534,79 @@ export type Database = {
 					},
 				]
 			}
+			player_ratings: {
+				Row: {
+					discipline: Database['public']['Enums']['discipline_type']
+					matches: number
+					provisional: boolean
+					rating: number
+					updated_at: string
+					user_id: string
+				}
+				Insert: {
+					discipline: Database['public']['Enums']['discipline_type']
+					matches?: number
+					provisional?: boolean
+					rating: number
+					updated_at?: string
+					user_id: string
+				}
+				Update: {
+					discipline?: Database['public']['Enums']['discipline_type']
+					matches?: number
+					provisional?: boolean
+					rating?: number
+					updated_at?: string
+					user_id?: string
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'player_ratings_user_id_fkey'
+						columns: ['user_id']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+				]
+			}
+			rating_history: {
+				Row: {
+					created_at: string
+					discipline: Database['public']['Enums']['discipline_type']
+					id: string
+					match_id: string | null
+					match_rating: number | null
+					rating_after: number
+					user_id: string
+				}
+				Insert: {
+					created_at?: string
+					discipline: Database['public']['Enums']['discipline_type']
+					id?: string
+					match_id?: string | null
+					match_rating?: number | null
+					rating_after: number
+					user_id: string
+				}
+				Update: {
+					created_at?: string
+					discipline?: Database['public']['Enums']['discipline_type']
+					id?: string
+					match_id?: string | null
+					match_rating?: number | null
+					rating_after?: number
+					user_id?: string
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'rating_history_user_id_fkey'
+						columns: ['user_id']
+						isOneToOne: false
+						referencedRelation: 'profiles'
+						referencedColumns: ['id']
+					},
+				]
+			}
 			profiles: {
 				Row: {
 					avatar_url: string | null

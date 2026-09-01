@@ -1,6 +1,23 @@
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Badge, UserIcon } from '../../components/ui'
 import type { Profile } from '../../lib/auth'
+import { supabase } from '../../lib/supabase'
+
+/** UTR-подібний рейтинг гравця (обидва розряди). */
+function useRatings(userId: string) {
+	return useQuery({
+		queryKey: ['ratings', userId],
+		queryFn: async () => {
+			const { data, error } = await supabase
+				.from('player_ratings')
+				.select('*')
+				.eq('user_id', userId)
+			if (error) throw error
+			return Object.fromEntries((data ?? []).map((r) => [r.discipline, r]))
+		},
+	})
+}
 
 /** Name, avatar and the singles/doubles level chip — shared by own and public profiles. */
 export function ProfileHeader({
@@ -11,6 +28,12 @@ export function ProfileHeader({
 	actions?: React.ReactNode
 }) {
 	const { t } = useTranslation()
+	const { data: ratings } = useRatings(profile.id)
+	const fmtR = (d: 'singles' | 'doubles') => {
+		const r = ratings?.[d]
+		if (!r) return null
+		return `${r.rating.toFixed(2)}${r.provisional ? '*' : ''}`
+	}
 	return (
 		<div className="flex items-center gap-4">
 			{profile.avatar_url ? (
@@ -30,16 +53,36 @@ export function ProfileHeader({
 					{profile.role === 'admin' && <Badge tone="accent">{t('profile.adminBadge')}</Badge>}
 					{profile.is_banned && <Badge tone="danger">{t('adminU.banned')}</Badge>}
 				</h2>
-				<div className="glass inline-flex w-fit items-center gap-2.5 rounded-full px-3.5 py-1.5 text-sm shadow-soft">
-					<span className="text-text-muted">
-						{t('settings.singles')} <b className="text-text">{profile.level_singles ?? '—'}</b>
-					</span>
-					<span aria-hidden className="text-border">
-						/
-					</span>
-					<span className="text-text-muted">
-						{t('settings.doubles')} <b className="text-text">{profile.level_doubles ?? '—'}</b>
-					</span>
+				<div className="flex flex-wrap items-center gap-2">
+					<div className="glass inline-flex w-fit items-center gap-2.5 rounded-full px-3.5 py-1.5 text-sm shadow-soft">
+						<span className="text-text-muted">
+							{t('settings.singles')} <b className="text-text">{profile.level_singles ?? '—'}</b>
+						</span>
+						<span aria-hidden className="text-border">
+							/
+						</span>
+						<span className="text-text-muted">
+							{t('settings.doubles')} <b className="text-text">{profile.level_doubles ?? '—'}</b>
+						</span>
+					</div>
+					{(fmtR('singles') || fmtR('doubles')) && (
+						<div
+							className="glass inline-flex w-fit items-center gap-2.5 rounded-full px-3.5 py-1.5 text-sm shadow-soft"
+							title={`${t('rating.chip')} (* — ${t('rating.provisional')})`}
+						>
+							<span className="text-text-muted">{t('rating.chip')}</span>
+							{fmtR('singles') && (
+								<span className="text-text-muted">
+									{t('rating.singlesShort')} <b className="text-text">{fmtR('singles')}</b>
+								</span>
+							)}
+							{fmtR('doubles') && (
+								<span className="text-text-muted">
+									{t('rating.doublesShort')} <b className="text-text">{fmtR('doubles')}</b>
+								</span>
+							)}
+						</div>
+					)}
 				</div>
 			</div>
 			{actions}

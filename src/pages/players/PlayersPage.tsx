@@ -125,7 +125,15 @@ function formatPhone(phone: string | null | undefined) {
 	return `+${digits}`
 }
 
-function PlayerRow({ player, phone }: { player: Profile; phone?: string | null }) {
+function PlayerRow({
+	player,
+	phone,
+	rating,
+}: {
+	player: Profile
+	phone?: string | null
+	rating?: number
+}) {
 	const { t } = useTranslation()
 	const { isAdmin } = useAuth()
 	const [modal, setModal] = useState<'edit' | 'ban' | null>(null)
@@ -168,6 +176,12 @@ function PlayerRow({ player, phone }: { player: Profile; phone?: string | null }
 				<span className="text-xs text-text-muted">
 					{t('settings.singles')} {player.level_singles ?? '—'} · {t('settings.doubles')}{' '}
 					{player.level_doubles ?? '—'}
+					{rating !== undefined && (
+						<>
+							{' · '}
+							<span className="font-medium text-text">R {rating.toFixed(2)}</span>
+						</>
+					)}
 					{isAdmin && phone && (
 						<>
 							{' · '}
@@ -187,7 +201,7 @@ function PlayerRow({ player, phone }: { player: Profile; phone?: string | null }
 	)
 }
 
-type SortKey = 'name' | 'level_singles' | 'level_doubles'
+type SortKey = 'name' | 'level_singles' | 'level_doubles' | 'rating'
 
 export function PlayersPage() {
 	const { t } = useTranslation()
@@ -202,6 +216,19 @@ export function PlayersPage() {
 			const { data, error } = await supabase.from('profiles').select('*')
 			if (error) throw error
 			return data
+		},
+	})
+
+	// singles ratings for the list (R chip + sorting)
+	const { data: ratings } = useQuery({
+		queryKey: ['players', 'ratings'],
+		queryFn: async () => {
+			const { data, error } = await supabase
+				.from('player_ratings')
+				.select('user_id, rating')
+				.eq('discipline', 'singles')
+			if (error) throw error
+			return Object.fromEntries(data.map((r) => [r.user_id, r.rating]))
 		},
 	})
 
@@ -231,6 +258,7 @@ export function PlayersPage() {
 				const nameB = `${b.last_name ?? ''} ${b.first_name ?? ''}`.trim()
 				return nameA.localeCompare(nameB, 'uk')
 			}
+			if (sortKey === 'rating') return (ratings?.[b.id] ?? 0) - (ratings?.[a.id] ?? 0)
 			return (a[sortKey] ?? 99) - (b[sortKey] ?? 99)
 		})
 
@@ -267,6 +295,7 @@ export function PlayersPage() {
 						{ value: 'name', label: t('filters.sortName') },
 						{ value: 'level_singles', label: t('filters.sortLevelSingles') },
 						{ value: 'level_doubles', label: t('filters.sortLevelDoubles') },
+						{ value: 'rating', label: t('rating.sort') },
 					]}
 				/>
 			</div>
@@ -280,7 +309,12 @@ export function PlayersPage() {
 			) : (
 				<div className="flex flex-col gap-2">
 					{filtered.map((player) => (
-						<PlayerRow key={player.id} player={player} phone={phones?.[player.id]} />
+						<PlayerRow
+							key={player.id}
+							player={player}
+							phone={phones?.[player.id]}
+							rating={ratings?.[player.id]}
+						/>
 					))}
 				</div>
 			)}
