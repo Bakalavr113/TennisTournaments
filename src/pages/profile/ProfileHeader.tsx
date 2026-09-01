@@ -29,13 +29,15 @@ export function ProfileHeader({
 }) {
 	const { t } = useTranslation()
 	const { data: ratings } = useRatings(profile.id)
+	// no row yet (no rated matches) → show the documented starting point: 8 − кошик
 	const fmtR = (d: 'singles' | 'doubles') => {
 		const r = ratings?.[d]
-		if (!r) return null
-		return `${r.rating.toFixed(2)}${r.provisional ? '*' : ''}`
+		if (r) return `${r.rating.toFixed(2)}${r.provisional ? '*' : ''}`
+		const level = d === 'singles' ? profile.level_singles : profile.level_doubles
+		return level ? `${(8 - level).toFixed(2)}*` : null
 	}
 	return (
-		<div className="flex items-center gap-4">
+		<div className="flex flex-wrap items-center gap-x-4 gap-y-3">
 			{profile.avatar_url ? (
 				<img
 					src={profile.avatar_url}
@@ -47,7 +49,7 @@ export function ProfileHeader({
 					<UserIcon size={30} />
 				</span>
 			)}
-			<div className="flex flex-1 flex-col gap-1.5">
+			<div className="flex min-w-40 flex-1 flex-col gap-1.5">
 				<h2 className="flex items-center gap-2 text-xl font-semibold">
 					{profile.first_name} {profile.last_name}
 					{profile.role === 'admin' && <Badge tone="accent">{t('profile.adminBadge')}</Badge>}
@@ -85,7 +87,7 @@ export function ProfileHeader({
 					)}
 				</div>
 			</div>
-			{actions}
+			{actions && <div className="flex w-full justify-end sm:ml-auto sm:w-auto">{actions}</div>}
 		</div>
 	)
 }

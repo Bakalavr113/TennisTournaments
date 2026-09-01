@@ -162,9 +162,10 @@ export function AppLayout() {
 	const utilities = utilityItems.filter((item) =>
 		itemVisible(item, !!session, profile?.role === 'admin'),
 	)
+	// bottom bar stays at 4 icons + «ще»: admin, profile, settings and archive live in /more
 	const mobileItems = groups
 		.flatMap((g) => g.items)
-		.filter((item) => !['/admin', '/me'].includes(item.to))
+		.filter((item) => !['/admin', '/me', '/settings', '/archive'].includes(item.to))
 	const { pathname } = useLocation()
 	const moreActive =
 		(['/more', '/me', '/settings', '/admin', '/faq', '/contact', '/players/'].some((p) =>

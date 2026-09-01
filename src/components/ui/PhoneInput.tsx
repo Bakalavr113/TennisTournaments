@@ -18,6 +18,18 @@ function formatUa(digits: string) {
 	return parts.filter(Boolean).join(' ')
 }
 
+/**
+ * Whatever the keyboard, Contacts autofill or a paste gives us → 9 national digits.
+ * iOS suggests the full number ("+380 50 123 45 67"), Android often "0501234567".
+ */
+export function normalizeUaDigits(raw: string) {
+	let digits = raw.replace(/\D/g, '')
+	if (digits.startsWith('380')) digits = digits.slice(3)
+	else if (digits.length > 9 && digits.startsWith('0')) digits = digits.slice(1)
+	else if (digits.length === 10 && digits.startsWith('0')) digits = digits.slice(1)
+	return digits.slice(0, 9)
+}
+
 export function PhoneInput({ value, onChange, label, error, disabled }: PhoneInputProps) {
 	const id = useId()
 	return (
@@ -39,13 +51,15 @@ export function PhoneInput({ value, onChange, label, error, disabled }: PhoneInp
 				<input
 					id={id}
 					type="tel"
-					inputMode="numeric"
-					autoComplete="tel-national"
+					inputMode="tel"
+					// full-number autofill: iOS offers the contact card number, we strip +380 ourselves
+					autoComplete="tel"
+					name="phone"
 					placeholder="67 123 45 67"
 					disabled={disabled}
 					aria-invalid={!!error}
 					value={formatUa(value)}
-					onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 9))}
+					onChange={(e) => onChange(normalizeUaDigits(e.target.value))}
 					className="min-h-11 flex-1 bg-transparent px-3 text-sm text-text placeholder:text-text-muted outline-none disabled:opacity-50"
 				/>
 			</div>

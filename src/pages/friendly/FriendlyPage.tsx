@@ -7,6 +7,7 @@ import {
 	Card,
 	ClockIcon,
 	DateTimePicker,
+	DropdownMenu,
 	EmptyState,
 	Input,
 	LocationIcon,
@@ -765,21 +766,17 @@ export function FriendlyPage() {
 			<div className="flex flex-wrap items-center gap-2">
 				<h2 className="text-xl font-semibold">{t('friendly.title')}</h2>
 				{canAct && (
-					<span className="ml-auto flex flex-wrap gap-2">
-						<Button
-							size="sm"
-							variant="secondary"
-							loading={guest.isPending}
-							onClick={() => guest.mutate()}
-						>
-							{t('friendly.guestMatch')}
-						</Button>
-						<Button size="sm" variant="secondary" onClick={() => setDoublesOpen(true)}>
-							{t('friendly.doubles')}
-						</Button>
+					<span className="ml-auto flex items-center gap-2">
 						<Button size="sm" onClick={() => setCreateOpen(true)}>
 							{t('friendly.create')}
 						</Button>
+						<DropdownMenu
+							ariaLabel={t('friendly.moreWays')}
+							items={[
+								{ label: t('friendly.doubles'), onClick: () => setDoublesOpen(true) },
+								{ label: t('friendly.guestMatch'), onClick: () => guest.mutate() },
+							]}
+						/>
 					</span>
 				)}
 			</div>
