@@ -29,7 +29,7 @@ test.describe('guest smoke', () => {
 		await page.goto('/login')
 		await expect(page.getByRole('button', { name: 'Увійти', exact: true })).toBeVisible()
 		await expect(page.getByRole('button', { name: /Google/ })).toBeVisible()
-		await page.getByRole('tab', { name: 'Телефон' }).click()
+		await page.getByRole('button', { name: 'Телефон' }).click()
 		await expect(page.getByRole('button', { name: 'Надіслати код' })).toBeVisible()
 		await expect(page.getByRole('button', { name: /Назад/ })).toBeVisible()
 		await page.getByRole('button', { name: /Назад/ }).click()
