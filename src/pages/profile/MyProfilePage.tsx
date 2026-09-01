@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth'
 import { FriendlyMatchesCard } from '../friendly/FriendlyPage'
 import { ProfileHeader } from './ProfileHeader'
 import { StatsTab } from './StatsTab'
+import { TrainingsCard } from './TrainingsCard'
 
 export function MyProfilePage() {
 	const { t } = useTranslation()
@@ -29,6 +30,7 @@ export function MyProfilePage() {
 				}
 			/>
 			<FriendlyMatchesCard />
+			<TrainingsCard />
 			<StatsTab profile={profile} basePath="/me" />
 		</section>
 	)
