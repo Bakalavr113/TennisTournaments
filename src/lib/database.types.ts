@@ -905,6 +905,10 @@ export type Database = {
 					user_id: string
 				}[]
 			}
+			assign_guest_opponent: {
+				Args: { p_match_id: string; p_user: string }
+				Returns: undefined
+			}
 			cancel_friendly_match: { Args: { p_match_id: string }; Returns: undefined }
 			create_friendly_match: {
 				Args: { p_level_max?: number; p_level_min?: number; p_opponent?: string }
@@ -919,6 +923,7 @@ export type Database = {
 				Args: { p_accept: boolean; p_request_id: string }
 				Returns: undefined
 			}
+			create_guest_match: { Args: never; Returns: string }
 			delete_own_account: { Args: never; Returns: undefined }
 			get_opponent_contact: {
 				Args: { p_match_id: string }

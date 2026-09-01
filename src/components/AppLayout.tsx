@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../lib/auth'
-import { unreadCount, useNotifications } from '../lib/notifications'
+import { unreadCount, useNotifications, useNotificationsLive } from '../lib/notifications'
 import { Spinner, TennisBallIcon } from './ui'
 import {
 	ArchiveIcon,
@@ -144,6 +144,7 @@ export function AppLayout() {
 	const navigate = useNavigate()
 	const { session, sessionLoading, profile, profileLoading, profileComplete, signOut } = useAuth()
 	const notifications = useNotifications(!!session)
+	useNotificationsLive(!!session)
 	const unread = unreadCount(notifications.data?.rows)
 	const badgeFor = (to: string) => (to === '/notifications' ? unread : 0)
 

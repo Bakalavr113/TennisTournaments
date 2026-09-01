@@ -29,6 +29,7 @@ function useFriendlyMatches(myId: string | undefined) {
 				proposals: {} as ProposalMap,
 				requests: [] as FriendlyRequest[],
 				userNames: {} as NameMap,
+				guests: new Set<string>(),
 			}
 			const { data: mine, error: e1 } = await supabase
 				.from('participant_members')
@@ -95,9 +96,13 @@ function useFriendlyMatches(myId: string | undefined) {
 					},
 				]),
 			)
+			const guests = new Set(
+				sideIds.filter((sid) => !members.some((m) => m.participant_id === sid)),
+			)
 			return {
 				matches: rows,
 				names,
+				guests,
 				proposals: Object.fromEntries(
 					(proposalsRes.data ?? []).map((pr) => [pr.match_id, pr]),
 				) as ProposalMap,
@@ -175,7 +180,11 @@ export function FriendlyMatchesCard() {
 	const { data } = useFriendlyMatches(myId)
 	const respond = useRespondResult()
 	const invalidate = useInvalidateFriendly()
-	const [resultMatch, setResultMatch] = useState<MatchRow | null>(null)
+	const [resultMatch, setResultMatch] = useState<{
+		match: MatchRow
+		mode: 'submit' | 'propose'
+	} | null>(null)
+	const [assignMatch, setAssignMatch] = useState<MatchRow | null>(null)
 
 	const cancel = useMutation({
 		mutationFn: async (matchId: string) => {
@@ -206,6 +215,7 @@ export function FriendlyMatchesCard() {
 	})
 
 	const matches = data?.matches ?? []
+	const guests = data?.guests ?? new Set<string>()
 	if (!myId || matches.length === 0) return null
 	const names = data?.names ?? {}
 	const userNames = data?.userNames ?? {}
@@ -219,6 +229,9 @@ export function FriendlyMatchesCard() {
 			<ul className="flex flex-col gap-2">
 				{matches.map((m) => {
 					const seek = !m.side2_id
+					const guest = !!m.side2_id && guests.has(m.side2_id)
+					const sideName = (sid: string | null) =>
+						sid && guests.has(sid) ? t('friendly.guest') : (names[sid ?? '']?.name ?? '—')
 					const invite = requests.find((r) => r.match_id === m.id && r.kind === 'invite')
 					const joinRequests = requests.filter((r) => r.match_id === m.id && r.kind === 'join')
 					const pr = proposals[m.id]
@@ -231,12 +244,12 @@ export function FriendlyMatchesCard() {
 						>
 							<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 								<span className="min-w-0 flex-1 truncate">
-									{names[m.side1_id ?? '']?.name ?? '—'}
+									{sideName(m.side1_id)}
 									<span className="text-text-muted"> vs </span>
 									{seek ? (
 										<span className="text-text-muted italic">{t('friendly.seeking')}</span>
 									) : (
-										(names[m.side2_id ?? '']?.name ?? '—')
+										sideName(m.side2_id)
 									)}
 								</span>
 								{m.status === 'pending' && !seek && invite?.user_id === myId && (
@@ -311,8 +324,17 @@ export function FriendlyMatchesCard() {
 										})}
 									</span>
 								)}
+								{m.status === 'scheduled' && guest && (
+									<Button size="sm" variant="ghost" onClick={() => setAssignMatch(m)}>
+										{t('friendly.assign')}
+									</Button>
+								)}
 								{m.status === 'scheduled' && !pending && (
-									<Button size="sm" variant="secondary" onClick={() => setResultMatch(m)}>
+									<Button
+										size="sm"
+										variant="secondary"
+										onClick={() => setResultMatch({ match: m, mode: guest ? 'submit' : 'propose' })}
+									>
 										{t('result.propose')}
 									</Button>
 								)}
@@ -364,17 +386,23 @@ export function FriendlyMatchesCard() {
 			{anyError && <p className="text-xs text-danger">{t('common.error')}</p>}
 			{resultMatch && (
 				<ResultModal
-					match={resultMatch}
-					names={names}
+					match={resultMatch.match}
+					names={{
+						...names,
+						...(resultMatch.match.side2_id && guests.has(resultMatch.match.side2_id)
+							? { [resultMatch.match.side2_id]: { name: t('friendly.guest'), avatar: null } }
+							: {}),
+					}}
 					gamesPerSet={6}
 					setsToWin={2}
-					mode="propose"
+					mode={resultMatch.mode}
 					onClose={() => {
 						setResultMatch(null)
 						invalidate()
 					}}
 				/>
 			)}
+			{assignMatch && <AssignGuestModal match={assignMatch} onClose={() => setAssignMatch(null)} />}
 		</Card>
 	)
 }
@@ -405,6 +433,65 @@ export function ChallengeButton({ opponentId }: { opponentId: string }) {
 			</Button>
 			{challenge.isError && <span className="text-xs text-danger">{t('common.error')}</span>}
 		</span>
+	)
+}
+
+/** «Вказати, хто то був»: обрати реального суперника для гостьового матчу. */
+function AssignGuestModal({ match, onClose }: { match: MatchRow; onClose: () => void }) {
+	const { t } = useTranslation()
+	const { session } = useAuth()
+	const invalidate = useInvalidateFriendly()
+	const [userId, setUserId] = useState('')
+	const { data: candidates } = useQuery({
+		queryKey: ['players'],
+		queryFn: async () => {
+			const { data, error } = await supabase.from('profiles').select('*')
+			if (error) throw error
+			return data
+		},
+	})
+	const options = (candidates ?? [])
+		.filter((p) => p.id !== session?.user.id && !p.is_banned && p.is_onboarding_finished)
+		.map((p) => ({ value: p.id, label: `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() }))
+		.sort((a, b) => a.label.localeCompare(b.label, 'uk'))
+	const assign = useMutation({
+		mutationFn: async () => {
+			const { error } = await supabase.rpc('assign_guest_opponent', {
+				p_match_id: match.id,
+				p_user: userId,
+			})
+			if (error) throw error
+		},
+		onSuccess: async () => {
+			await invalidate()
+			onClose()
+		},
+	})
+	return (
+		<Modal
+			open
+			onClose={onClose}
+			title={t('friendly.assign')}
+			footer={
+				<>
+					<Button variant="secondary" onClick={onClose}>
+						{t('settings.cancel')}
+					</Button>
+					<Button loading={assign.isPending} disabled={!userId} onClick={() => assign.mutate()}>
+						{t('auth.save')}
+					</Button>
+				</>
+			}
+		>
+			<div className="flex flex-col gap-3">
+				<Select<string>
+					value={userId}
+					onChange={setUserId}
+					options={[{ value: '', label: t('participants.choosePlayer') }, ...options]}
+				/>
+				{assign.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
+			</div>
+		</Modal>
 	)
 }
 
@@ -440,6 +527,13 @@ export function FriendlyPage() {
 		},
 		onSuccess: invalidate,
 	})
+	const guest = useMutation({
+		mutationFn: async () => {
+			const { error } = await supabase.rpc('create_guest_match')
+			if (error) throw error
+		},
+		onSuccess: invalidate,
+	})
 
 	const rows = data?.rows ?? []
 	const hosts = data?.hosts ?? {}
@@ -452,13 +546,25 @@ export function FriendlyPage() {
 			<div className="flex flex-wrap items-center gap-3">
 				<h2 className="text-xl font-semibold">{t('friendly.title')}</h2>
 				{canAct && (
-					<Button size="sm" className="ml-auto" onClick={() => setSeekOpen(true)}>
-						{t('friendly.seek')}
-					</Button>
+					<span className="ml-auto flex gap-2">
+						<Button
+							size="sm"
+							variant="secondary"
+							loading={guest.isPending}
+							onClick={() => guest.mutate()}
+						>
+							{t('friendly.guestMatch')}
+						</Button>
+						<Button size="sm" onClick={() => setSeekOpen(true)}>
+							{t('friendly.seek')}
+						</Button>
+					</span>
 				)}
 			</div>
 			<p className="text-sm text-text-muted">{t('friendly.hint')}</p>
-			{(seek.isError || join.isError) && <p className="text-sm text-danger">{t('common.error')}</p>}
+			{(seek.isError || join.isError || guest.isError) && (
+				<p className="text-sm text-danger">{t('common.error')}</p>
+			)}
 			<FriendlyMatchesCard />
 			<h3 className="text-sm font-semibold">{t('friendly.board')}</h3>
 			{isLoading ? (

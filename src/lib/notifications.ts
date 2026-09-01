@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import type { Database } from './database.types'
 import { supabase } from './supabase'
 
@@ -22,6 +23,7 @@ export type NotificationKind =
 	| 'removed_from_tournament'
 	| 'friendly_expiring'
 	| 'friendly_expired'
+	| 'friendly_assigned'
 
 export type NotificationPayload = {
 	winner_id?: string
@@ -90,6 +92,25 @@ export function useNotifications(enabled: boolean) {
 			return { rows, titles, names }
 		},
 	})
+}
+
+/** WebSocket push: refetch the moment a notification row changes (RLS keeps it to own rows). */
+export function useNotificationsLive(enabled: boolean) {
+	const qc = useQueryClient()
+	useEffect(() => {
+		if (!enabled) return
+		const channel = supabase
+			.channel('notifications-live')
+			.on(
+				'postgres_changes',
+				{ event: '*', schema: 'public', table: 'notifications' },
+				() => void qc.invalidateQueries({ queryKey: KEY }),
+			)
+			.subscribe()
+		return () => {
+			supabase.removeChannel(channel)
+		}
+	}, [enabled, qc])
 }
 
 export const isOpenRequest = (n: NotificationRow) => n.type === 'request' && !n.resolved_at
