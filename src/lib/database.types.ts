@@ -926,6 +926,10 @@ export type Database = {
 				Args: { p_level_max?: number; p_level_min?: number; p_opponent?: string }
 				Returns: string
 			}
+			invite_to_friendly: {
+				Args: { p_match_id: string; p_user: string }
+				Returns: undefined
+			}
 			request_join_friendly: { Args: { p_match_id: string }; Returns: undefined }
 			respond_friendly_invite: {
 				Args: { p_accept: boolean; p_match_id: string }
@@ -937,6 +941,7 @@ export type Database = {
 			}
 			create_friendly_event: {
 				Args: {
+					p_court?: number
 					p_level_max?: number
 					p_level_min?: number
 					p_location?: string

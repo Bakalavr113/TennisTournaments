@@ -1,6 +1,7 @@
 export * from './AvatarUpload'
 export { BackLink } from './BackLink'
 export * from './Badge'
+export * from './BorderLoader'
 export * from './Button'
 export * from './Card'
 export * from './DateTimePicker'

@@ -213,3 +213,15 @@ body {
 	display: block;
 	width: 100%;
 }
+
+/* BorderLoader: conic sweep around a card border while an action is in flight */
+@property --sweep {
+	syntax: "<angle>";
+	inherits: false;
+	initial-value: 0deg;
+}
+@keyframes border-sweep {
+	to {
+		--sweep: 360deg;
+	}
+}

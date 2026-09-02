@@ -29,6 +29,12 @@ const FaqPage = lazy(() => import('./pages/FaqPage').then((m) => ({ default: m.F
 const FriendlyPage = lazy(() =>
 	import('./pages/friendly/FriendlyPage').then((m) => ({ default: m.FriendlyPage })),
 )
+const CreateFriendlyPage = lazy(() =>
+	import('./pages/friendly/CreateFriendlyPage').then((m) => ({ default: m.CreateFriendlyPage })),
+)
+const FriendlyEventPage = lazy(() =>
+	import('./pages/friendly/FriendlyEventPage').then((m) => ({ default: m.FriendlyEventPage })),
+)
 const ResetPasswordPage = lazy(() =>
 	import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
 )
@@ -89,6 +95,8 @@ export default function App() {
 									<Route element={<RequireAuth />}>
 										<Route path="notifications" element={<NotificationsPage />} />
 										<Route path="friendly" element={<FriendlyPage />} />
+										<Route path="friendly/new" element={<CreateFriendlyPage />} />
+										<Route path="friendly/:id" element={<FriendlyEventPage />} />
 										<Route path="players" element={<PlayersPage />} />
 										<Route path="players/:id" element={<PlayerProfilePage />} />
 										<Route path="players/:id/:section" element={<ProfileSectionPage />} />

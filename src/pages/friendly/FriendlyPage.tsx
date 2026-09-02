@@ -1,16 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link, useNavigate } from 'react-router'
 import {
 	Badge,
+	BorderLoader,
 	Button,
 	Card,
-	ClockIcon,
-	DateTimePicker,
 	DropdownMenu,
 	EmptyState,
-	Input,
-	LocationIcon,
 	Modal,
 	Select,
 	Spinner,
@@ -19,299 +17,12 @@ import {
 } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import type { MatchRow } from '../../lib/bracket'
-import type { Database } from '../../lib/database.types'
 import { useRespondResult } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
-import type { NameMap } from '../tournaments/Bracket'
-import type { ProposalMap } from '../tournaments/matchState'
 import { ResultModal } from '../tournaments/ResultModal'
+import { fmtWhen, useBoard, useInvalidateFriendly, useMyFriendly } from './friendlyData'
 
-const KEY = ['friendly']
-type FriendlyRequest = Database['public']['Tables']['friendly_requests']['Row']
 type Tab = 'board' | 'mine'
-
-const displayName = (n: { first_name: string | null; last_name: string | null } | undefined) =>
-	n ? `${n.first_name ?? ''} ${n.last_name ?? ''}`.trim() || '—' : '—'
-const fmtWhen = (iso: string | null) =>
-	iso
-		? new Date(iso).toLocaleString('uk-UA', {
-				day: 'numeric',
-				month: 'short',
-				hour: '2-digit',
-				minute: '2-digit',
-			})
-		: null
-
-const useInvalidateFriendly = () => {
-	const queryClient = useQueryClient()
-	return () =>
-		Promise.all([
-			queryClient.invalidateQueries({ queryKey: KEY }),
-			queryClient.invalidateQueries({ queryKey: ['notifications'] }),
-		])
-}
-
-/** Мої товариські: запрошення в обидва боки, мої івенти із запитами, заплановані матчі. */
-function useMyFriendly(myId: string | undefined) {
-	return useQuery({
-		queryKey: [...KEY, 'mine', myId],
-		enabled: !!myId,
-		queryFn: async () => {
-			const empty = {
-				matches: [] as MatchRow[],
-				names: {} as NameMap,
-				proposals: {} as ProposalMap,
-				requests: [] as FriendlyRequest[],
-				userNames: {} as NameMap,
-				guests: new Set<string>(),
-			}
-			const { data: mine, error: e1 } = await supabase
-				.from('participant_members')
-				.select('participant_id')
-				.is('tournament_id', null)
-				.eq('user_id', myId as string)
-			if (e1) throw e1
-			const pids = (mine ?? []).map((m) => m.participant_id)
-			if (pids.length === 0) return empty
-			const list = pids.join(',')
-			const { data: matches, error: e2 } = await supabase
-				.from('matches')
-				.select('*')
-				.is('tournament_id', null)
-				.in('status', ['pending', 'scheduled'])
-				.or(`side1_id.in.(${list}),side2_id.in.(${list})`)
-				.order('created_at', { ascending: false })
-			if (e2) throw e2
-			const rows = matches ?? []
-			if (rows.length === 0) return empty
-			const matchIds = rows.map((m) => m.id)
-			const sideIds = Array.from(
-				new Set(rows.flatMap((m) => [m.side1_id, m.side2_id]).filter((x): x is string => !!x)),
-			)
-			const [membersRes, proposalsRes, requestsRes] = await Promise.all([
-				supabase
-					.from('participant_members')
-					.select('participant_id, user_id')
-					.in('participant_id', sideIds),
-				supabase.from('match_result_proposals').select('*').in('match_id', matchIds),
-				supabase
-					.from('friendly_requests')
-					.select('*')
-					.eq('status', 'pending')
-					.in('match_id', matchIds),
-			])
-			if (membersRes.error) throw membersRes.error
-			if (requestsRes.error) throw requestsRes.error
-			const members = membersRes.data ?? []
-			const requests = requestsRes.data ?? []
-			const userIds = Array.from(
-				new Set([...members.map((m) => m.user_id), ...requests.map((r) => r.requested_by)]),
-			)
-			const { data: nameRows } = await supabase
-				.from('public_player_names')
-				.select('*')
-				.in('id', userIds)
-			const userNames: NameMap = Object.fromEntries(
-				(nameRows ?? []).map((n) => [
-					n.id as string,
-					{ name: displayName(n), avatar: n.avatar_url },
-				]),
-			)
-			const names: NameMap = Object.fromEntries(
-				sideIds.map((sid) => [
-					sid,
-					{
-						name:
-							members
-								.filter((m) => m.participant_id === sid)
-								.map((m) => userNames[m.user_id]?.name ?? '—')
-								.join(' / ') || '—',
-						avatar: null,
-					},
-				]),
-			)
-			const guests = new Set(
-				sideIds.filter((sid) => !members.some((m) => m.participant_id === sid)),
-			)
-			return {
-				matches: rows,
-				names,
-				proposals: Object.fromEntries(
-					(proposalsRes.data ?? []).map((pr) => [pr.match_id, pr]),
-				) as ProposalMap,
-				requests,
-				userNames,
-				guests,
-			}
-		},
-	})
-}
-
-/** Дошка івентів: товариські матчі, що чекають суперника. */
-function useBoard(myId: string | undefined) {
-	return useQuery({
-		queryKey: [...KEY, 'board'],
-		enabled: !!myId,
-		queryFn: async () => {
-			const { data: matches, error } = await supabase
-				.from('matches')
-				.select('*')
-				.is('tournament_id', null)
-				.is('side2_id', null)
-				.eq('status', 'pending')
-				.order('scheduled_at', { ascending: true, nullsFirst: false })
-			if (error) throw error
-			const rows = matches ?? []
-			const sideIds = rows.map((m) => m.side1_id).filter((x): x is string => !!x)
-			let hosts: Record<string, { user_id: string; name: string; avatar: string | null }> = {}
-			if (sideIds.length > 0) {
-				const { data: members } = await supabase
-					.from('participant_members')
-					.select('participant_id, user_id')
-					.in('participant_id', sideIds)
-				const userIds = Array.from(new Set((members ?? []).map((m) => m.user_id)))
-				const { data: nameRows } = await supabase
-					.from('public_player_names')
-					.select('*')
-					.in('id', userIds)
-				const byUser = Object.fromEntries((nameRows ?? []).map((n) => [n.id as string, n]))
-				hosts = Object.fromEntries(
-					(members ?? []).map((m) => [
-						m.participant_id,
-						{
-							user_id: m.user_id,
-							name: displayName(byUser[m.user_id]),
-							avatar: byUser[m.user_id]?.avatar_url ?? null,
-						},
-					]),
-				)
-			}
-			const { data: myRequests } = await supabase
-				.from('friendly_requests')
-				.select('match_id')
-				.eq('requested_by', myId as string)
-				.eq('status', 'pending')
-			return { rows, hosts, requested: new Set((myRequests ?? []).map((r) => r.match_id)) }
-		},
-	})
-}
-
-/** Створення івенту: відкритий / за запитом, рейтинговий, опис, місце, час, рівні. */
-function CreateEventModal({ onClose }: { onClose: () => void }) {
-	const { t } = useTranslation()
-	const invalidate = useInvalidateFriendly()
-	const [isOpen, setIsOpen] = useState(true)
-	const [rated, setRated] = useState(true)
-	const [note, setNote] = useState('')
-	const [location, setLocation] = useState('')
-	const [when, setWhen] = useState<Date | null>(null)
-	const [levelMin, setLevelMin] = useState('')
-	const [levelMax, setLevelMax] = useState('')
-
-	const create = useMutation({
-		mutationFn: async () => {
-			const { error } = await supabase.rpc('create_friendly_event', {
-				p_open: isOpen,
-				p_rated: rated,
-				p_note: note.trim() || undefined,
-				p_location: location.trim() || undefined,
-				p_scheduled_at: when ? when.toISOString() : undefined,
-				p_level_min: levelMin ? Number(levelMin) : undefined,
-				p_level_max: levelMax ? Number(levelMax) : undefined,
-			})
-			if (error) throw error
-		},
-		onSuccess: async () => {
-			await invalidate()
-			onClose()
-		},
-	})
-	const levelOptions = [
-		{ value: '', label: t('friendly.levelAny') },
-		...Array.from({ length: 7 }, (_, i) => ({
-			value: String(i + 1),
-			label: `${t('filters.level')} ${i + 1}`,
-		})),
-	]
-
-	return (
-		<Modal
-			open
-			onClose={onClose}
-			title={t('friendly.create')}
-			footer={
-				<>
-					<Button variant="secondary" onClick={onClose}>
-						{t('settings.cancel')}
-					</Button>
-					<Button loading={create.isPending} onClick={() => create.mutate()}>
-						{t('friendly.create')}
-					</Button>
-				</>
-			}
-		>
-			<div className="flex flex-col gap-4">
-				<Tabs<'open' | 'closed'>
-					tabs={[
-						{ value: 'open', label: t('friendly.openBadge') },
-						{ value: 'closed', label: t('friendly.closedBadge') },
-					]}
-					value={isOpen ? 'open' : 'closed'}
-					onChange={(v) => setIsOpen(v === 'open')}
-				/>
-				<p className="text-xs text-text-muted">
-					{isOpen ? t('friendly.openLabel') : t('friendly.closedLabel')}
-				</p>
-				<DateTimePicker
-					label={t('friendly.whenLabel')}
-					value={when}
-					onChange={setWhen}
-					futureOnly
-					placeholder={t('schedule.noTime')}
-				/>
-				<Input
-					label={t('friendly.locationLabel')}
-					value={location}
-					maxLength={120}
-					onChange={(e) => setLocation(e.target.value)}
-				/>
-				<Input
-					label={t('friendly.noteLabel')}
-					value={note}
-					maxLength={500}
-					onChange={(e) => setNote(e.target.value)}
-				/>
-				<div className="flex flex-col gap-1.5">
-					<span className="text-xs text-text-muted">{t('friendly.levelRange')}</span>
-					<div className="grid grid-cols-2 gap-3">
-						<Select<string>
-							aria-label="min"
-							value={levelMin}
-							onChange={setLevelMin}
-							options={levelOptions}
-						/>
-						<Select<string>
-							aria-label="max"
-							value={levelMax}
-							onChange={setLevelMax}
-							options={levelOptions}
-						/>
-					</div>
-				</div>
-				<label className="flex items-center gap-2 text-sm">
-					<input
-						type="checkbox"
-						checked={rated}
-						onChange={(e) => setRated(e.target.checked)}
-						className="size-4 accent-primary"
-					/>
-					{t('friendly.ratedLabel')}
-				</label>
-				{create.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
-			</div>
-		</Modal>
-	)
-}
 
 /** Парний товариський: партнер + двоє суперників, згода всіх трьох. */
 function DoublesModal({ onClose }: { onClose: () => void }) {
@@ -459,6 +170,7 @@ function MyMatches() {
 		mode: 'submit' | 'propose'
 	} | null>(null)
 	const [assignMatch, setAssignMatch] = useState<MatchRow | null>(null)
+	const [actingId, setActingId] = useState<string | null>(null)
 
 	const cancel = useMutation({
 		mutationFn: async (matchId: string) => {
@@ -517,154 +229,186 @@ function MyMatches() {
 					const mineProposed = pending && pr.proposed_by === myId
 					const meta = [
 						fmtWhen(m.scheduled_at),
-						m.location,
+						[m.location, m.court ? t('groups.court', { n: m.court }) : null]
+							.filter(Boolean)
+							.join(' · ') || null,
 						m.rated ? null : t('friendly.unrated'),
+						m.status === 'scheduled' && m.deadline_at
+							? t('friendly.scoreUntil', { date: fmtWhen(m.deadline_at) })
+							: null,
 					].filter(Boolean)
+					const busy =
+						(respondInvite.isPending || respondJoin.isPending || cancel.isPending) &&
+						actingId === m.id
 					return (
-						<li
-							key={m.id}
-							className="flex flex-col gap-2 rounded-(--radius-md) border border-border/60 px-3 py-2.5 text-sm"
-						>
-							<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-								<span className="min-w-0 flex-1 truncate">
-									{sideName(m.side1_id)}
-									<span className="text-text-muted"> vs </span>
-									{seek ? (
-										<span className="text-text-muted italic">{t('friendly.seeking')}</span>
-									) : (
-										sideName(m.side2_id)
-									)}
-								</span>
-								{seek && (
-									<Badge tone={m.is_open ? 'primary' : 'neutral'}>
-										{m.is_open ? t('friendly.openBadge') : t('friendly.closedBadge')}
-									</Badge>
-								)}
-								{m.status === 'pending' && !seek && myInvite && (
-									<span className="flex items-center gap-2">
-										<Button
-											size="sm"
-											loading={respondInvite.isPending}
-											onClick={() => respondInvite.mutate({ matchId: m.id, accept: true })}
-										>
-											{t('friendly.accept')}
-										</Button>
-										<Button
-											size="sm"
-											variant="secondary"
-											loading={respondInvite.isPending}
-											onClick={() => respondInvite.mutate({ matchId: m.id, accept: false })}
-										>
-											{t('friendly.decline')}
-										</Button>
-									</span>
-								)}
-								{m.status === 'pending' && !seek && !myInvite && hasInvites && (
-									<Badge tone="accent">{t('friendly.awaitingAccept')}</Badge>
-								)}
-								{m.status === 'scheduled' && m.deadline_at && (
-									<span className="text-xs text-text-muted">
-										{t('friendly.scoreUntil', { date: fmtWhen(m.deadline_at) })}
-									</span>
-								)}
-								{m.status === 'scheduled' && mineProposed && (
-									<Badge tone="accent">{t('result.awaitingOpponent')}</Badge>
-								)}
-								{m.status === 'scheduled' && pending && !mineProposed && (
-									<span className="flex flex-wrap items-center gap-2">
-										<span className="text-xs text-text-muted">
-											{t('result.opponentProposed', {
-												winner: names[pr.winner_side_id]?.name ?? '—',
-												score: pr.score ?? 'w/o',
-											})}
+						<li key={m.id}>
+							<BorderLoader loading={busy}>
+								<Card className="relative flex flex-col gap-2 p-4 text-sm transition-colors hover:border-primary/40">
+									<Link
+										to={`/friendly/${m.id}`}
+										aria-label={t('friendly.openDetails')}
+										className="absolute inset-0 z-0 rounded-(--radius-lg)"
+									/>
+									{/* сторони */}
+									<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-2">
+										<span className="min-w-0 flex-1 truncate font-medium">
+											{sideName(m.side1_id)}
+											<span className="text-text-muted"> vs </span>
+											{seek ? (
+												<span className="font-normal text-text-muted italic">
+													{t('friendly.seeking')}
+												</span>
+											) : (
+												sideName(m.side2_id)
+											)}
 										</span>
-										<Button
-											size="sm"
-											loading={respond.isPending}
-											onClick={() =>
-												respond.mutate(
-													{ matchId: m.id, accept: true },
-													{ onSuccess: () => invalidate() },
-												)
-											}
-										>
-											{t('result.confirm')}
-										</Button>
-										<Button
-											size="sm"
-											variant="secondary"
-											loading={respond.isPending}
-											onClick={() =>
-												respond.mutate(
-													{ matchId: m.id, accept: false },
-													{ onSuccess: () => invalidate() },
-												)
-											}
-										>
-											{t('result.reject')}
-										</Button>
-									</span>
-								)}
-								{m.status === 'scheduled' && guest && (
-									<Button size="sm" variant="ghost" onClick={() => setAssignMatch(m)}>
-										{t('friendly.assign')}
-									</Button>
-								)}
-								{m.status === 'scheduled' && !pending && (
-									<Button
-										size="sm"
-										variant="secondary"
-										onClick={() => setResultMatch({ match: m, mode: guest ? 'submit' : 'propose' })}
-									>
-										{t('result.propose')}
-									</Button>
-								)}
-								{!(m.status === 'pending' && myInvite) && (
-									<button
-										type="button"
-										aria-label={t('friendly.cancel')}
-										title={t('friendly.cancel')}
-										onClick={() => cancel.mutate(m.id)}
-										className="flex size-8 items-center justify-center rounded-(--radius-sm) text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
-									>
-										✕
-									</button>
-								)}
-							</div>
-							{(meta.length > 0 || m.note) && (
-								<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
-									{meta.length > 0 && <span>{meta.join(' · ')}</span>}
-									{m.note && <span className="truncate italic">{m.note}</span>}
-								</div>
-							)}
-							{seek &&
-								joinRequests.map((r) => (
-									<div
-										key={r.id}
-										className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2"
-									>
-										<span className="min-w-0 flex-1 truncate text-xs">
-											{t('friendly.wantsToJoin', {
-												name: userNames[r.requested_by]?.name ?? '—',
-											})}
-										</span>
-										<Button
-											size="sm"
-											loading={respondJoin.isPending}
-											onClick={() => respondJoin.mutate({ requestId: r.id, accept: true })}
-										>
-											{t('friendly.accept')}
-										</Button>
-										<Button
-											size="sm"
-											variant="secondary"
-											loading={respondJoin.isPending}
-											onClick={() => respondJoin.mutate({ requestId: r.id, accept: false })}
-										>
-											{t('friendly.decline')}
-										</Button>
+										{seek && m.is_open !== null && (
+											<Badge tone={m.is_open ? 'primary' : 'neutral'}>
+												{m.is_open ? t('friendly.openBadge') : t('friendly.closedBadge')}
+											</Badge>
+										)}
+										{m.status === 'pending' && !seek && !myInvite && hasInvites && (
+											<Badge tone="accent">{t('friendly.awaitingAccept')}</Badge>
+										)}
+										{mineProposed && <Badge tone="accent">{t('result.awaitingOpponent')}</Badge>}
 									</div>
-								))}
+									{meta.length > 0 && (
+										<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+											{meta.map((bit) => (
+												<span key={bit as string}>{bit}</span>
+											))}
+										</div>
+									)}
+									{/* дії */}
+									<div className="relative z-10 flex flex-wrap items-center justify-end gap-2">
+										{myInvite && (
+											<>
+												<Button
+													size="sm"
+													loading={respondInvite.isPending && actingId === m.id}
+													onClick={() => {
+														setActingId(m.id)
+														respondInvite.mutate({ matchId: m.id, accept: true })
+													}}
+												>
+													{t('friendly.accept')}
+												</Button>
+												<Button
+													size="sm"
+													variant="secondary"
+													loading={respondInvite.isPending && actingId === m.id}
+													onClick={() => {
+														setActingId(m.id)
+														respondInvite.mutate({ matchId: m.id, accept: false })
+													}}
+												>
+													{t('friendly.decline')}
+												</Button>
+											</>
+										)}
+										{m.status === 'scheduled' && pending && !mineProposed && (
+											<>
+												<span className="min-w-0 flex-1 truncate text-xs text-text-muted">
+													{t('result.opponentProposed', {
+														winner: names[pr.winner_side_id]?.name ?? '—',
+														score: pr.score ?? 'w/o',
+													})}
+												</span>
+												<Button
+													size="sm"
+													loading={respond.isPending}
+													onClick={() =>
+														respond.mutate(
+															{ matchId: m.id, accept: true },
+															{ onSuccess: () => invalidate() },
+														)
+													}
+												>
+													{t('result.confirm')}
+												</Button>
+												<Button
+													size="sm"
+													variant="secondary"
+													loading={respond.isPending}
+													onClick={() =>
+														respond.mutate(
+															{ matchId: m.id, accept: false },
+															{ onSuccess: () => invalidate() },
+														)
+													}
+												>
+													{t('result.reject')}
+												</Button>
+											</>
+										)}
+										{m.status === 'scheduled' && guest && (
+											<Button size="sm" variant="ghost" onClick={() => setAssignMatch(m)}>
+												{t('friendly.assign')}
+											</Button>
+										)}
+										{m.status === 'scheduled' && !pending && (
+											<Button
+												size="sm"
+												variant="secondary"
+												onClick={() =>
+													setResultMatch({ match: m, mode: guest ? 'submit' : 'propose' })
+												}
+											>
+												{t('result.propose')}
+											</Button>
+										)}
+										{!myInvite && (
+											<button
+												type="button"
+												aria-label={t('friendly.cancel')}
+												title={t('friendly.cancel')}
+												onClick={() => {
+													setActingId(m.id)
+													cancel.mutate(m.id)
+												}}
+												className="flex size-8 items-center justify-center rounded-(--radius-sm) text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+											>
+												✕
+											</button>
+										)}
+									</div>
+									{/* хто проситься (закритий івент) */}
+									{seek && joinRequests.length > 0 && (
+										<div className="relative z-10 flex flex-col gap-2 border-t border-border/60 pt-2">
+											{joinRequests.map((r) => (
+												<div key={r.id} className="flex flex-wrap items-center gap-2">
+													<span className="min-w-0 flex-1 truncate text-xs">
+														{t('friendly.wantsToJoin', {
+															name: userNames[r.requested_by]?.name ?? '—',
+														})}
+													</span>
+													<Button
+														size="sm"
+														loading={respondJoin.isPending && actingId === m.id}
+														onClick={() => {
+															setActingId(m.id)
+															respondJoin.mutate({ requestId: r.id, accept: true })
+														}}
+													>
+														{t('friendly.accept')}
+													</Button>
+													<Button
+														size="sm"
+														variant="secondary"
+														loading={respondJoin.isPending && actingId === m.id}
+														onClick={() => {
+															setActingId(m.id)
+															respondJoin.mutate({ requestId: r.id, accept: false })
+														}}
+													>
+														{t('friendly.decline')}
+													</Button>
+												</div>
+											))}
+										</div>
+									)}
+								</Card>
+							</BorderLoader>
 						</li>
 					)
 				})}
@@ -725,6 +469,7 @@ export function ChallengeButton({ opponentId }: { opponentId: string }) {
 /** /friendly: дошка івентів + мої матчі. */
 export function FriendlyPage() {
 	const { t } = useTranslation()
+	const navigate = useNavigate()
 	const { session, profile, profileComplete } = useAuth()
 	const myId = session?.user.id
 	const { data, isLoading } = useBoard(myId)
@@ -732,7 +477,7 @@ export function FriendlyPage() {
 	const invalidate = useInvalidateFriendly()
 	const canAct = !!session && profileComplete && !profile?.is_banned
 	const [tab, setTab] = useState<Tab>('board')
-	const [createOpen, setCreateOpen] = useState(false)
+	const [joiningId, setJoiningId] = useState<string | null>(null)
 	const [doublesOpen, setDoublesOpen] = useState(false)
 
 	const join = useMutation({
@@ -767,7 +512,7 @@ export function FriendlyPage() {
 				<h2 className="text-xl font-semibold">{t('friendly.title')}</h2>
 				{canAct && (
 					<span className="ml-auto flex items-center gap-2">
-						<Button size="sm" onClick={() => setCreateOpen(true)}>
+						<Button size="sm" onClick={() => navigate('/friendly/new')}>
 							{t('friendly.create')}
 						</Button>
 						<DropdownMenu
@@ -818,73 +563,91 @@ export function FriendlyPage() {
 						const gated =
 							(m.level_min !== null || m.level_max !== null) &&
 							(myLevel === null || myLevel < (m.level_min ?? 1) || myLevel > (m.level_max ?? 7))
+						const joining = join.isPending && joiningId === m.id
+						const meta = [
+							fmtWhen(m.scheduled_at),
+							[m.location, m.court ? t('groups.court', { n: m.court }) : null]
+								.filter(Boolean)
+								.join(' · ') || null,
+						].filter(Boolean)
 						return (
 							<li key={m.id}>
-								<Card className="flex flex-col gap-2 p-4 text-sm">
-									<div className="flex flex-wrap items-center gap-2">
-										{host?.avatar ? (
-											<img src={host.avatar} alt="" className="size-8 rounded-full object-cover" />
-										) : (
-											<span className="flex size-8 items-center justify-center rounded-full bg-surface-2 text-text-muted">
-												<UserIcon size={16} />
+								<BorderLoader loading={joining}>
+									<Card className="relative flex flex-col gap-2 p-4 text-sm transition-colors hover:border-primary/40">
+										{/* whole card opens the details; actions sit above it */}
+										<Link
+											to={`/friendly/${m.id}`}
+											aria-label={t('friendly.openDetails')}
+											className="absolute inset-0 z-0 rounded-(--radius-lg)"
+										/>
+										<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-2">
+											{host?.avatar ? (
+												<img
+													src={host.avatar}
+													alt=""
+													className="size-8 rounded-full object-cover"
+												/>
+											) : (
+												<span className="flex size-8 items-center justify-center rounded-full bg-surface-2 text-text-muted">
+													<UserIcon size={16} />
+												</span>
+											)}
+											<span className="min-w-0 flex-1 truncate font-medium">
+												{host?.name ?? '—'}
 											</span>
-										)}
-										<span className="min-w-0 flex-1 truncate font-medium">{host?.name ?? '—'}</span>
-										<Badge tone={m.is_open ? 'primary' : 'neutral'}>
-											{m.is_open ? t('friendly.openBadge') : t('friendly.closedBadge')}
-										</Badge>
-										{(m.level_min !== null || m.level_max !== null) && (
-											<Badge tone="neutral">
-												{t('friendly.levelBadge', {
-													range: `${m.level_min ?? 1}–${m.level_max ?? 7}`,
-												})}
-											</Badge>
-										)}
-										{!m.rated && <Badge tone="neutral">{t('friendly.unrated')}</Badge>}
-									</div>
-									{(m.scheduled_at || m.location || m.note) && (
-										<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
-											{m.scheduled_at && (
-												<span className="flex items-center gap-1">
-													<ClockIcon size={13} />
-													{fmtWhen(m.scheduled_at)}
-												</span>
+											{m.is_open !== null && (
+												<Badge tone={m.is_open ? 'primary' : 'neutral'}>
+													{m.is_open ? t('friendly.openBadge') : t('friendly.closedBadge')}
+												</Badge>
 											)}
-											{m.location && (
-												<span className="flex items-center gap-1">
-													<LocationIcon size={13} />
-													{m.location}
-												</span>
+											{(m.level_min !== null || m.level_max !== null) && (
+												<Badge tone="neutral">
+													{t('friendly.levelBadge', {
+														range: `${m.level_min ?? 1}–${m.level_max ?? 7}`,
+													})}
+												</Badge>
 											)}
-											{m.note && <span className="italic">{m.note}</span>}
+											{!m.rated && <Badge tone="neutral">{t('friendly.unrated')}</Badge>}
 										</div>
-									)}
-									<div className="flex justify-end">
-										{mineSeek ? (
-											<Badge tone="primary">{t('friendly.yourSeek')}</Badge>
-										) : requested.has(m.id) ? (
-											<Badge tone="accent">{t('friendly.joinRequested')}</Badge>
-										) : gated ? (
-											<span className="text-xs text-text-muted">{t('friendly.levelBlocked')}</span>
-										) : canAct ? (
-											<Button
-												size="sm"
-												variant="secondary"
-												loading={join.isPending}
-												onClick={() => join.mutate(m.id)}
-											>
-												{m.is_open ? t('friendly.join') : t('friendly.askJoin')}
-											</Button>
-										) : null}
-									</div>
-								</Card>
+										{(meta.length > 0 || m.note) && (
+											<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
+												{meta.map((bit) => (
+													<span key={bit as string}>{bit}</span>
+												))}
+												{m.note && <span className="truncate italic">{m.note}</span>}
+											</div>
+										)}
+										<div className="relative z-10 flex items-center justify-end gap-2">
+											{mineSeek ? (
+												<Badge tone="primary">{t('friendly.yourSeek')}</Badge>
+											) : requested.has(m.id) ? (
+												<Badge tone="accent">{t('friendly.joinRequested')}</Badge>
+											) : gated ? (
+												<span className="text-xs text-text-muted">
+													{t('friendly.levelBlocked')}
+												</span>
+											) : canAct ? (
+												<Button
+													size="sm"
+													variant="secondary"
+													loading={joining}
+													onClick={() => {
+														setJoiningId(m.id)
+														join.mutate(m.id)
+													}}
+												>
+													{m.is_open ? t('friendly.join') : t('friendly.askJoin')}
+												</Button>
+											) : null}
+										</div>
+									</Card>
+								</BorderLoader>
 							</li>
 						)
 					})}
 				</ul>
 			)}
 
-			{createOpen && <CreateEventModal onClose={() => setCreateOpen(false)} />}
 			{doublesOpen && <DoublesModal onClose={() => setDoublesOpen(false)} />}
 		</section>
 	)
