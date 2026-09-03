@@ -83,210 +83,232 @@ function MyMatches() {
 	const proposals = data?.proposals ?? {}
 	const requests = data?.requests ?? []
 	const anyError = cancel.isError || respond.isError || respondInvite.isError || respondJoin.isError
+	const isDone = (m: MatchRow) => m.status === 'finished' || m.status === 'walkover'
+	const groups = [
+		[t('friendly.groupActive'), matches.filter((m) => !isDone(m))] as const,
+		[t('friendly.groupDone'), matches.filter(isDone)] as const,
+	].filter(([, list]) => list.length > 0)
 
 	return (
-		<div className="flex flex-col gap-2">
-			<ul className="flex flex-col gap-2">
-				{matches.map((m) => {
-					const seek = !m.side2_id
-					const anon = !!m.side2_id && guests.has(m.side2_id)
-					const sideName = (sid: string | null) =>
-						sid && guests.has(sid) ? t('friendly.guest') : (names[sid ?? '']?.name ?? '—')
-					const myInvite = requests.find(
-						(r) => r.match_id === m.id && r.kind === 'invite' && r.user_id === myId,
-					)
-					const hasInvites = requests.some((r) => r.match_id === m.id && r.kind === 'invite')
-					const joinRequests = requests.filter((r) => r.match_id === m.id && r.kind === 'join')
-					const pr = proposals[m.id]
-					const pending = pr?.status === 'pending'
-					const mineProposed = pending && pr.proposed_by === myId
-					const meta = [
-						[fmtWhen(m.scheduled_at), fmtDuration(m.duration_minutes)]
-							.filter(Boolean)
-							.join(' · ') || null,
-						[m.location, m.court ? t('groups.court', { n: m.court }) : null]
-							.filter(Boolean)
-							.join(' · ') || null,
-						m.rated ? null : t('friendly.unrated'),
-						m.status === 'scheduled' && m.deadline_at
-							? t('friendly.scoreUntil', { date: fmtWhen(m.deadline_at) })
-							: null,
-					].filter(Boolean)
-					const busy =
-						(respondInvite.isPending || respondJoin.isPending || cancel.isPending) &&
-						actingId === m.id
-					return (
-						<li key={m.id}>
-							<BorderLoader loading={busy}>
-								<Card className="relative flex flex-col gap-2 p-4 text-sm transition-colors hover:border-primary/40">
-									<Link
-										to={`/friendly/${m.id}`}
-										aria-label={t('friendly.openDetails')}
-										className="absolute inset-0 z-0 rounded-(--radius-lg)"
-									/>
-									{/* сторони */}
-									<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-2">
-										<span className="min-w-0 flex-1 truncate font-medium">
-											{sideName(m.side1_id)}
-											<span className="text-text-muted"> vs </span>
-											{seek ? (
-												<span className="font-normal text-text-muted italic">
-													{t('friendly.seeking')}
+		<div className="flex flex-col gap-5">
+			{groups.map(([label, list]) => (
+				<div key={label} className="flex flex-col gap-2">
+					<div className="flex items-center gap-2">
+						<h3 className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+							{label}
+						</h3>
+						<span className="text-xs text-text-muted">· {list.length}</span>
+						<span className="h-px flex-1 bg-border" />
+					</div>
+					<ul className="flex flex-col gap-2">
+						{list.map((m) => {
+							const seek = !m.side2_id
+							const anon = !!m.side2_id && guests.has(m.side2_id)
+							const sideName = (sid: string | null) =>
+								sid && guests.has(sid) ? t('friendly.guest') : (names[sid ?? '']?.name ?? '—')
+							const myInvite = requests.find(
+								(r) => r.match_id === m.id && r.kind === 'invite' && r.user_id === myId,
+							)
+							const hasInvites = requests.some((r) => r.match_id === m.id && r.kind === 'invite')
+							const joinRequests = requests.filter((r) => r.match_id === m.id && r.kind === 'join')
+							const done = isDone(m)
+							const pr = proposals[m.id]
+							const pending = pr?.status === 'pending'
+							const mineProposed = pending && pr.proposed_by === myId
+							const meta = [
+								done ? (m.score ?? 'w/o') : null,
+								[fmtWhen(m.scheduled_at), fmtDuration(m.duration_minutes)]
+									.filter(Boolean)
+									.join(' · ') || null,
+								[m.location, m.court ? t('groups.court', { n: m.court }) : null]
+									.filter(Boolean)
+									.join(' · ') || null,
+								m.rated ? null : t('friendly.unrated'),
+								m.status === 'scheduled' && m.deadline_at
+									? t('friendly.scoreUntil', { date: fmtWhen(m.deadline_at) })
+									: null,
+							].filter(Boolean)
+							const busy =
+								(respondInvite.isPending || respondJoin.isPending || cancel.isPending) &&
+								actingId === m.id
+							return (
+								<li key={m.id}>
+									<BorderLoader loading={busy}>
+										<Card className="relative flex flex-col gap-2 p-4 text-sm transition-colors hover:border-primary/40">
+											<Link
+												to={`/friendly/${m.id}`}
+												aria-label={t('friendly.openDetails')}
+												className="absolute inset-0 z-0 rounded-(--radius-lg)"
+											/>
+											{/* сторони */}
+											<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-2">
+												<span className="min-w-36 flex-1 truncate font-medium">
+													{sideName(m.side1_id)}
+													<span className="text-text-muted"> vs </span>
+													{seek ? (
+														<span className="font-normal text-text-muted italic">
+															{t('friendly.seeking')}
+														</span>
+													) : (
+														sideName(m.side2_id)
+													)}
 												</span>
-											) : (
-												sideName(m.side2_id)
+												{done && <Badge tone="neutral">{t('friendly.finished')}</Badge>}
+												{!done && m.is_open !== null && (
+													<Badge tone={m.is_open ? 'primary' : 'neutral'}>
+														{m.is_open ? t('friendly.openBadge') : t('friendly.private')}
+													</Badge>
+												)}
+												{m.status === 'pending' && !seek && !myInvite && hasInvites && (
+													<Badge tone="accent">{t('friendly.awaitingAccept')}</Badge>
+												)}
+												{mineProposed && (
+													<Badge tone="accent">{t('result.awaitingOpponent')}</Badge>
+												)}
+											</div>
+											{meta.length > 0 && (
+												<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+													{meta.map((bit) => (
+														<span key={bit as string}>{bit}</span>
+													))}
+												</div>
 											)}
-										</span>
-										{seek && m.is_open !== null && (
-											<Badge tone={m.is_open ? 'primary' : 'neutral'}>
-												{m.is_open ? t('friendly.openBadge') : t('friendly.closedBadge')}
-											</Badge>
-										)}
-										{m.status === 'pending' && !seek && !myInvite && hasInvites && (
-											<Badge tone="accent">{t('friendly.awaitingAccept')}</Badge>
-										)}
-										{mineProposed && <Badge tone="accent">{t('result.awaitingOpponent')}</Badge>}
-									</div>
-									{meta.length > 0 && (
-										<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
-											{meta.map((bit) => (
-												<span key={bit as string}>{bit}</span>
-											))}
-										</div>
-									)}
-									{/* дії */}
-									<div className="relative z-10 flex flex-wrap items-center justify-end gap-2">
-										{myInvite && (
-											<>
-												<Button
-													size="sm"
-													loading={respondInvite.isPending && actingId === m.id}
-													onClick={() => {
-														setActingId(m.id)
-														respondInvite.mutate({ matchId: m.id, accept: true })
-													}}
-												>
-													{t('friendly.accept')}
-												</Button>
-												<Button
-													size="sm"
-													variant="secondary"
-													loading={respondInvite.isPending && actingId === m.id}
-													onClick={() => {
-														setActingId(m.id)
-														respondInvite.mutate({ matchId: m.id, accept: false })
-													}}
-												>
-													{t('friendly.decline')}
-												</Button>
-											</>
-										)}
-										{m.status === 'scheduled' && pending && !mineProposed && (
-											<>
-												<span className="min-w-0 flex-1 truncate text-xs text-text-muted">
-													{t('result.opponentProposed', {
-														winner: names[pr.winner_side_id]?.name ?? '—',
-														score: pr.score ?? 'w/o',
-													})}
-												</span>
-												<Button
-													size="sm"
-													loading={respond.isPending}
-													onClick={() =>
-														respond.mutate(
-															{ matchId: m.id, accept: true },
-															{ onSuccess: () => invalidate() },
-														)
-													}
-												>
-													{t('result.confirm')}
-												</Button>
-												<Button
-													size="sm"
-													variant="secondary"
-													loading={respond.isPending}
-													onClick={() =>
-														respond.mutate(
-															{ matchId: m.id, accept: false },
-															{ onSuccess: () => invalidate() },
-														)
-													}
-												>
-													{t('result.reject')}
-												</Button>
-											</>
-										)}
-										{m.status !== 'finished' && !pending && (
-											<Button
-												size="sm"
-												variant="secondary"
-												onClick={() =>
-													setResultMatch({
-														match: m,
-														opponentName: anon || seek ? t('friendly.guest') : sideName(m.side2_id),
-														needsConfirm: !anon && !seek,
-													})
-												}
-											>
-												{t('result.propose')}
-											</Button>
-										)}
-										{!myInvite && (
-											<button
-												type="button"
-												aria-label={t('friendly.cancel')}
-												title={t('friendly.cancel')}
-												onClick={() => {
-													setActingId(m.id)
-													cancel.mutate(m.id)
-												}}
-												className="flex size-8 items-center justify-center rounded-(--radius-sm) text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
-											>
-												✕
-											</button>
-										)}
-									</div>
-									{/* хто проситься (закритий івент) */}
-									{seek && joinRequests.length > 0 && (
-										<div className="relative z-10 flex flex-col gap-2 border-t border-border/60 pt-2">
-											{joinRequests.map((r) => (
-												<div key={r.id} className="flex flex-wrap items-center gap-2">
-													<span className="min-w-0 flex-1 truncate text-xs">
-														{t('friendly.wantsToJoin', {
-															name: userNames[r.requested_by]?.name ?? '—',
-														})}
-													</span>
-													<Button
-														size="sm"
-														loading={respondJoin.isPending && actingId === m.id}
-														onClick={() => {
-															setActingId(m.id)
-															respondJoin.mutate({ requestId: r.id, accept: true })
-														}}
-													>
-														{t('friendly.accept')}
-													</Button>
+											{/* дії */}
+											<div className="relative z-10 flex flex-wrap items-center justify-end gap-2">
+												{myInvite && (
+													<>
+														<Button
+															size="sm"
+															loading={respondInvite.isPending && actingId === m.id}
+															onClick={() => {
+																setActingId(m.id)
+																respondInvite.mutate({ matchId: m.id, accept: true })
+															}}
+														>
+															{t('friendly.accept')}
+														</Button>
+														<Button
+															size="sm"
+															variant="secondary"
+															loading={respondInvite.isPending && actingId === m.id}
+															onClick={() => {
+																setActingId(m.id)
+																respondInvite.mutate({ matchId: m.id, accept: false })
+															}}
+														>
+															{t('friendly.decline')}
+														</Button>
+													</>
+												)}
+												{m.status === 'scheduled' && pending && !mineProposed && (
+													<>
+														<span className="min-w-0 flex-1 truncate text-xs text-text-muted">
+															{t('result.opponentProposed', {
+																winner: names[pr.winner_side_id]?.name ?? '—',
+																score: pr.score ?? 'w/o',
+															})}
+														</span>
+														<Button
+															size="sm"
+															loading={respond.isPending}
+															onClick={() =>
+																respond.mutate(
+																	{ matchId: m.id, accept: true },
+																	{ onSuccess: () => invalidate() },
+																)
+															}
+														>
+															{t('result.confirm')}
+														</Button>
+														<Button
+															size="sm"
+															variant="secondary"
+															loading={respond.isPending}
+															onClick={() =>
+																respond.mutate(
+																	{ matchId: m.id, accept: false },
+																	{ onSuccess: () => invalidate() },
+																)
+															}
+														>
+															{t('result.reject')}
+														</Button>
+													</>
+												)}
+												{!done && !pending && (
 													<Button
 														size="sm"
 														variant="secondary"
-														loading={respondJoin.isPending && actingId === m.id}
+														onClick={() =>
+															setResultMatch({
+																match: m,
+																opponentName:
+																	anon || seek ? t('friendly.guest') : sideName(m.side2_id),
+																needsConfirm: !anon && !seek,
+															})
+														}
+													>
+														{t('result.propose')}
+													</Button>
+												)}
+												{!myInvite && !done && (
+													<button
+														type="button"
+														aria-label={t('friendly.cancel')}
+														title={t('friendly.cancel')}
 														onClick={() => {
 															setActingId(m.id)
-															respondJoin.mutate({ requestId: r.id, accept: false })
+															cancel.mutate(m.id)
 														}}
+														className="flex size-8 items-center justify-center rounded-(--radius-sm) text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
 													>
-														{t('friendly.decline')}
-													</Button>
+														✕
+													</button>
+												)}
+											</div>
+											{/* хто проситься (закритий івент) */}
+											{seek && joinRequests.length > 0 && (
+												<div className="relative z-10 flex flex-col gap-2 border-t border-border/60 pt-2">
+													{joinRequests.map((r) => (
+														<div key={r.id} className="flex flex-wrap items-center gap-2">
+															<span className="min-w-0 flex-1 truncate text-xs">
+																{t('friendly.wantsToJoin', {
+																	name: userNames[r.requested_by]?.name ?? '—',
+																})}
+															</span>
+															<Button
+																size="sm"
+																loading={respondJoin.isPending && actingId === m.id}
+																onClick={() => {
+																	setActingId(m.id)
+																	respondJoin.mutate({ requestId: r.id, accept: true })
+																}}
+															>
+																{t('friendly.accept')}
+															</Button>
+															<Button
+																size="sm"
+																variant="secondary"
+																loading={respondJoin.isPending && actingId === m.id}
+																onClick={() => {
+																	setActingId(m.id)
+																	respondJoin.mutate({ requestId: r.id, accept: false })
+																}}
+															>
+																{t('friendly.decline')}
+															</Button>
+														</div>
+													))}
 												</div>
-											))}
-										</div>
-									)}
-								</Card>
-							</BorderLoader>
-						</li>
-					)
-				})}
-			</ul>
+											)}
+										</Card>
+									</BorderLoader>
+								</li>
+							)
+						})}
+					</ul>
+				</div>
+			))}
 			{anyError && <p className="text-xs text-danger">{t('common.error')}</p>}
 			{resultMatch && (
 				<FriendlyResultModal

@@ -167,8 +167,11 @@ export function useMyFriendly(myId: string | undefined) {
 				.from('matches')
 				.select('*')
 				.is('tournament_id', null)
-				.in('status', ['pending', 'scheduled'])
+				// активні + недавно завершені (щоб бачити рахунок і встигнути
+				// вказати анонімного суперника у 72-годинному вікні)
+				.in('status', ['pending', 'scheduled', 'finished', 'walkover'])
 				.or(`side1_id.in.(${pids.join(',')}),side2_id.in.(${pids.join(',')})`)
+				.gte('created_at', new Date(Date.now() - 30 * 86_400_000).toISOString())
 				.order('created_at', { ascending: false })
 			if (e2) throw e2
 			const rows = matches ?? []

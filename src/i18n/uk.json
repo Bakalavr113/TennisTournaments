@@ -658,7 +658,13 @@
 		"later": "Пізніше",
 		"noTime": "Без часу",
 		"nothingFound": "Нічого не знайшлося — послабте фільтри",
-		"countFound": "{{n}} матчів"
+		"countFound": "{{n}} матчів",
+		"anytime": "будь-коли",
+		"askJoinShort": "Запит",
+		"levelBlockedShort": "інший рівень",
+		"slotsTitle": "вільних місць: {{free}}",
+		"groupActive": "Активні",
+		"groupDone": "Завершені"
 	},
 	"rating": {
 		"chip": "Рейтинг",
