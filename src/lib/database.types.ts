@@ -964,7 +964,6 @@ export type Database = {
 					p_court?: number
 					p_doubles?: boolean
 					p_duration?: number
-					p_guest?: boolean
 					p_level_max?: number
 					p_level_min?: number
 					p_location?: string
@@ -982,7 +981,6 @@ export type Database = {
 				Args: { p_opp1: string; p_opp2: string; p_partner: string }
 				Returns: string
 			}
-			create_guest_match: { Args: never; Returns: string }
 			delete_own_account: { Args: never; Returns: undefined }
 			get_opponent_contact: {
 				Args: { p_match_id: string }
@@ -1008,6 +1006,10 @@ export type Database = {
 				Returns: undefined
 			}
 			run_deadline_notifications: { Args: never; Returns: number }
+			submit_friendly_result: {
+				Args: { p_i_won: boolean; p_match_id: string; p_score: string }
+				Returns: undefined
+			}
 			submit_match_result: {
 				Args: { p_match_id: string; p_score: string; p_winner: string }
 				Returns: undefined

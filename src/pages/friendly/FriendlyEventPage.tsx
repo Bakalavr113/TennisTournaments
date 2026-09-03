@@ -17,7 +17,7 @@ import {
 } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
-import { ResultModal } from '../tournaments/ResultModal'
+import { FriendlyResultModal } from './FriendlyResultModal'
 import { fmtDuration, fmtWhen, useFriendlyEvent, useInvalidateFriendly } from './friendlyData'
 import { SidesBlock, SlotAvatar } from './PlayerSlots'
 
@@ -153,10 +153,13 @@ export function FriendlyEventPage() {
 	const gated =
 		(match.level_min !== null || match.level_max !== null) &&
 		(myLevel === null || myLevel < (match.level_min ?? 1) || myLevel > (match.level_max ?? 7))
+	const finished = match.status === 'finished' || match.status === 'walkover'
+	// вікно, поки можна доповнити матч (вказати суперника): 72 год від згоди
+	const windowOpen = !match.deadline_at || new Date(match.deadline_at).getTime() > Date.now()
 	const busy =
 		join.isPending || respondJoin.isPending || respondInvite.isPending || cancel.isPending
 	// гостьова сторона = сторона без учасників
-	const guestSide = !!match.side2_id && side2.length === 0
+	const anonSide = !!match.side2_id && side2.length === 0
 	const inMatch = new Set([...side1, ...side2].map((p) => p.user_id))
 	const playerOptions = (candidates ?? [])
 		.filter((p) => p.id !== myId && !inMatch.has(p.id) && !p.is_banned && p.is_onboarding_finished)
@@ -177,10 +180,10 @@ export function FriendlyEventPage() {
 						}))}
 						theirs={theirSide.map((p) => ({ ...p, note: ratingNote(p.user_id) }))}
 						capacity={capacity}
-						guest={guestSide}
+						guest={anonSide}
 						onAddMine={isHost && mineSide.length < capacity ? () => setPicking(1) : undefined}
 						onAddTheirs={
-							isHost && !guestSide && theirSide.length < capacity ? () => setPicking(2) : undefined
+							isHost && !anonSide && theirSide.length < capacity ? () => setPicking(2) : undefined
 						}
 					/>
 
@@ -201,6 +204,7 @@ export function FriendlyEventPage() {
 							{match.rated ? t('friendly.ratedBadge') : t('friendly.unrated')}
 						</Badge>
 						{match.status === 'scheduled' && <Badge tone="accent">{t('friendly.agreed')}</Badge>}
+						{finished && <Badge tone="neutral">{t('friendly.finished')}</Badge>}
 						{match.status === 'pending' &&
 							!seeking &&
 							requests.some((r) => r.kind === 'invite') && (
@@ -210,6 +214,19 @@ export function FriendlyEventPage() {
 							)}
 					</div>
 
+					{finished && (
+						<div className="flex flex-col items-center gap-1 border-t border-border pt-4">
+							<span className="font-mono text-lg tabular-nums">{match.score ?? 'w/o'}</span>
+							<span className="text-xs text-text-muted">
+								{t('friendly.winnerIs', {
+									name:
+										match.winner_side_id === match.side1_id
+											? (side1[0]?.name ?? t('friendly.guest'))
+											: (side2[0]?.name ?? t('friendly.guest')),
+								})}
+							</span>
+						</div>
+					)}
 					{(match.scheduled_at ||
 						match.duration_minutes ||
 						match.location ||
@@ -260,12 +277,12 @@ export function FriendlyEventPage() {
 								</Button>
 							</>
 						)}
-						{(isHost || isOpponent) && match.status === 'scheduled' && (
+						{(isHost || isOpponent) && !finished && (
 							<Button size="lg" onClick={() => setResultOpen(true)}>
 								{t('result.propose')}
 							</Button>
 						)}
-						{(isHost || isOpponent) && match.status !== 'finished' && (
+						{(isHost || isOpponent) && !finished && (
 							<Button variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate()}>
 								{t('friendly.cancel')}
 							</Button>
@@ -291,7 +308,7 @@ export function FriendlyEventPage() {
 			</BorderLoader>
 
 			{/* матч із гостем → вказати, хто то насправді був */}
-			{isHost && guestSide && match.status === 'scheduled' && (
+			{isHost && anonSide && windowOpen && (
 				<Card className="flex flex-col gap-3 p-5">
 					<h3 className="text-sm font-semibold">{t('friendly.assign')}</h3>
 					<p className="text-xs text-text-muted">{t('friendly.assignHint')}</p>
@@ -398,24 +415,11 @@ export function FriendlyEventPage() {
 				{addPlayer.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
 			</Modal>
 			{resultOpen && (
-				<ResultModal
-					match={match}
-					names={{
-						...(match.side1_id
-							? { [match.side1_id]: { name: side1[0]?.name ?? '—', avatar: null } }
-							: {}),
-						...(match.side2_id
-							? {
-									[match.side2_id]: {
-										name: side2[0]?.name ?? t('friendly.guest'),
-										avatar: null,
-									},
-								}
-							: {}),
-					}}
-					gamesPerSet={6}
-					setsToWin={2}
-					mode={side2.length === 0 ? 'submit' : 'propose'}
+				<FriendlyResultModal
+					matchId={id}
+					myName={t('friendly.you')}
+					opponentName={theirSide[0]?.name ?? t('friendly.guest')}
+					needsConfirm={theirSide.length > 0}
 					onClose={() => {
 						setResultOpen(false)
 						invalidate()

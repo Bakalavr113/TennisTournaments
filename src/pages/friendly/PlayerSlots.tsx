@@ -8,6 +8,8 @@ export type SlotPlayer = {
 	/** підпис під імʼям: «хост», рейтинг, «очікує згоди» */
 	note?: string
 	pending?: boolean
+	/** гравець, якого не вказали (матч зіграно без імені) */
+	anonymous?: boolean
 }
 
 const initials = (name: string) =>
@@ -35,12 +37,23 @@ export function SlotAvatar({ player, size = 40 }: { player?: SlotPlayer | null; 
 			<img src={player.avatar} alt="" className={`${cls} shrink-0 rounded-full object-cover`} />
 		)
 	}
+	if (player.anonymous) {
+		return (
+			<span
+				className={`flex ${cls} shrink-0 items-center justify-center rounded-full bg-surface-2 text-text-muted`}
+			>
+				<UserIcon size={size === 40 ? 18 : 15} />
+			</span>
+		)
+	}
 	// стабільний відтінок з id, щоб аватари-заглушки різнилися
 	const hue = Number.parseInt(player.user_id.slice(0, 8), 16) % 360
 	return (
 		<span
 			className={`flex ${cls} shrink-0 items-center justify-center rounded-full font-semibold text-white`}
-			style={{ background: `oklch(0.62 0.13 ${hue})` }}
+			style={{
+				background: Number.isNaN(hue) ? 'var(--color-surface-2)' : `oklch(0.62 0.13 ${hue})`,
+			}}
 		>
 			{initials(player.name) || <UserIcon size={16} />}
 		</span>
@@ -68,7 +81,7 @@ export function PlayerSlot({
 				type="button"
 				onClick={onAdd}
 				disabled={!onAdd}
-				className="flex w-full items-center gap-3 rounded-(--radius-md) border border-dashed border-border px-3 py-2 text-left transition-colors enabled:hover:border-primary/60 disabled:opacity-70"
+				className="flex min-h-14 w-full items-center gap-3 rounded-(--radius-md) border border-dashed border-border px-3 py-2 text-left transition-colors enabled:hover:border-primary/60 disabled:opacity-70"
 			>
 				<SlotAvatar />
 				<span className="flex min-w-0 flex-col">
@@ -85,7 +98,7 @@ export function PlayerSlot({
 		)
 	}
 	return (
-		<div className="flex items-center gap-3 rounded-(--radius-md) px-3 py-2">
+		<div className="flex min-h-14 items-center gap-3 rounded-(--radius-md) px-3 py-2">
 			<SlotAvatar player={player} />
 			<span className="flex min-w-0 flex-col">
 				<span className="truncate text-sm font-medium">{player?.name ?? '—'}</span>
@@ -154,7 +167,15 @@ export function SidesBlock({
 				/>
 			))}
 			{isGuest && players.length === 0 && (
-				<PlayerSlot player={{ user_id: 'guest', name: t('friendly.guest'), avatar: null }} />
+				<PlayerSlot
+					player={{
+						user_id: 'anon',
+						name: t('friendly.guest'),
+						avatar: null,
+						anonymous: true,
+						note: t('friendly.anonymousNote'),
+					}}
+				/>
 			)}
 			{!isGuest &&
 				Array.from({ length: Math.max(0, capacity - players.length) }, (_, i) => (

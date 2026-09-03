@@ -16,7 +16,7 @@ import { useAuth } from '../../lib/auth'
 import type { MatchRow } from '../../lib/bracket'
 import { useRespondResult } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
-import { ResultModal } from '../tournaments/ResultModal'
+import { FriendlyResultModal } from './FriendlyResultModal'
 import {
 	fmtDuration,
 	fmtWhen,
@@ -37,7 +37,8 @@ function MyMatches() {
 	const invalidate = useInvalidateFriendly()
 	const [resultMatch, setResultMatch] = useState<{
 		match: MatchRow
-		mode: 'submit' | 'propose'
+		opponentName: string
+		needsConfirm: boolean
 	} | null>(null)
 	const [actingId, setActingId] = useState<string | null>(null)
 
@@ -85,7 +86,7 @@ function MyMatches() {
 			<ul className="flex flex-col gap-2">
 				{matches.map((m) => {
 					const seek = !m.side2_id
-					const guest = !!m.side2_id && guests.has(m.side2_id)
+					const anon = !!m.side2_id && guests.has(m.side2_id)
 					const sideName = (sid: string | null) =>
 						sid && guests.has(sid) ? t('friendly.guest') : (names[sid ?? '']?.name ?? '—')
 					const myInvite = requests.find(
@@ -212,12 +213,16 @@ function MyMatches() {
 												</Button>
 											</>
 										)}
-										{m.status === 'scheduled' && !pending && (
+										{m.status !== 'finished' && !pending && (
 											<Button
 												size="sm"
 												variant="secondary"
 												onClick={() =>
-													setResultMatch({ match: m, mode: guest ? 'submit' : 'propose' })
+													setResultMatch({
+														match: m,
+														opponentName: anon || seek ? t('friendly.guest') : sideName(m.side2_id),
+														needsConfirm: !anon && !seek,
+													})
 												}
 											>
 												{t('result.propose')}
@@ -281,17 +286,11 @@ function MyMatches() {
 			</ul>
 			{anyError && <p className="text-xs text-danger">{t('common.error')}</p>}
 			{resultMatch && (
-				<ResultModal
-					match={resultMatch.match}
-					names={{
-						...names,
-						...(resultMatch.match.side2_id && guests.has(resultMatch.match.side2_id)
-							? { [resultMatch.match.side2_id]: { name: t('friendly.guest'), avatar: null } }
-							: {}),
-					}}
-					gamesPerSet={6}
-					setsToWin={2}
-					mode={resultMatch.mode}
+				<FriendlyResultModal
+					matchId={resultMatch.match.id}
+					myName={t('friendly.you')}
+					opponentName={resultMatch.opponentName}
+					needsConfirm={resultMatch.needsConfirm}
 					onClose={() => {
 						setResultMatch(null)
 						invalidate()
