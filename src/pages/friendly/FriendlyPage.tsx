@@ -8,14 +8,17 @@ import {
 	Button,
 	Card,
 	EmptyState,
+	Input,
+	Select,
 	Spinner,
 	Tabs,
-	UserIcon,
 } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import type { MatchRow } from '../../lib/bracket'
+import { CLUBS } from '../../lib/clubs'
 import { useRespondResult } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
+import { BoardCard } from './BoardCard'
 import { FriendlyResultModal } from './FriendlyResultModal'
 import {
 	fmtDuration,
@@ -342,6 +345,10 @@ export function FriendlyPage() {
 	const canAct = !!session && profileComplete && !profile?.is_banned
 	const [tab, setTab] = useState<Tab>('board')
 	const [joiningId, setJoiningId] = useState<string | null>(null)
+	const [query, setQuery] = useState('')
+	const [clubFilter, setClubFilter] = useState('all')
+	const [formatFilter, setFormatFilter] = useState('all')
+	const [levelFilter, setLevelFilter] = useState('all')
 
 	const join = useMutation({
 		mutationFn: async (matchId: string) => {
@@ -353,7 +360,62 @@ export function FriendlyPage() {
 
 	const rows = data?.rows ?? []
 	const hosts = data?.hosts ?? {}
+	const sideNames = data?.sideNames ?? {}
+	const capacityOf = data?.capacityOf ?? {}
+	const mineSides = data?.mineSides ?? new Set<string>()
 	const requested = data?.requested ?? new Set<string>()
+	const myLevel = profile?.level_singles ?? null
+	const levelGated = (m: MatchRow) =>
+		(m.level_min !== null || m.level_max !== null) &&
+		(myLevel === null || myLevel < (m.level_min ?? 1) || myLevel > (m.level_max ?? 7))
+
+	const needle = query.trim().toLowerCase()
+	const filtered = rows.filter((m) => {
+		const slots = capacityOf[m.id]
+		if (formatFilter !== 'all') {
+			const isDoubles = slots?.capacity === 2
+			if ((formatFilter === 'doubles') !== isDoubles) return false
+		}
+		if (clubFilter !== 'all' && m.location !== clubFilter) return false
+		if (levelFilter === 'fits' && levelGated(m)) return false
+		if (levelFilter !== 'all' && levelFilter !== 'fits') {
+			const lvl = Number(levelFilter)
+			if (lvl < (m.level_min ?? 1) || lvl > (m.level_max ?? 7)) return false
+		}
+		if (needle) {
+			const names = [
+				...(m.side1_id ? (sideNames[m.side1_id] ?? []) : []),
+				...(m.side2_id ? (sideNames[m.side2_id] ?? []) : []),
+			]
+			const haystack = [...names, m.location ?? '', m.note ?? ''].join(' ').toLowerCase()
+			if (!haystack.includes(needle)) return false
+		}
+		return true
+	})
+
+	// групування за днем, щоб дошка читалася як розклад
+	const dayKey = (m: MatchRow) => {
+		if (!m.scheduled_at) return 'none'
+		const d = new Date(m.scheduled_at)
+		const today = new Date()
+		const diff = Math.round(
+			(new Date(d.toDateString()).getTime() - new Date(today.toDateString()).getTime()) /
+				86_400_000,
+		)
+		if (diff <= 0) return 'today'
+		if (diff === 1) return 'tomorrow'
+		return 'later'
+	}
+	const order = ['today', 'tomorrow', 'later', 'none'] as const
+	const labels: Record<(typeof order)[number], string> = {
+		today: t('friendly.today'),
+		tomorrow: t('friendly.tomorrow'),
+		later: t('friendly.later'),
+		none: t('friendly.noTime'),
+	}
+	const groups = order
+		.map((key) => [labels[key], filtered.filter((m) => dayKey(m) === key)] as const)
+		.filter(([, list]) => list.length > 0)
 	const mineCount = (mine?.matches ?? []).length
 	const openRequests = (mine?.requests ?? []).filter(
 		(r) => r.user_id === myId && r.status === 'pending',
@@ -390,106 +452,101 @@ export function FriendlyPage() {
 
 			{tab === 'mine' ? (
 				<MyMatches />
-			) : isLoading ? (
-				<div className="flex min-h-[20dvh] items-center justify-center text-text-muted">
-					<Spinner size={26} />
-				</div>
-			) : rows.length === 0 ? (
-				<EmptyState title={t('friendly.boardEmpty')} />
 			) : (
-				<ul className="flex flex-col gap-2">
-					{rows.map((m) => {
-						const host = m.side1_id ? hosts[m.side1_id] : undefined
-						const mineSeek = host?.user_id === myId
-						const myLevel = profile?.level_singles ?? null
-						const gated =
-							(m.level_min !== null || m.level_max !== null) &&
-							(myLevel === null || myLevel < (m.level_min ?? 1) || myLevel > (m.level_max ?? 7))
-						const joining = join.isPending && joiningId === m.id
-						const meta = [
-							[fmtWhen(m.scheduled_at), fmtDuration(m.duration_minutes)]
-								.filter(Boolean)
-								.join(' · ') || null,
-							[m.location, m.court ? t('groups.court', { n: m.court }) : null]
-								.filter(Boolean)
-								.join(' · ') || null,
-						].filter(Boolean)
-						return (
-							<li key={m.id}>
-								<BorderLoader loading={joining}>
-									<Card className="relative flex flex-col gap-2 p-4 text-sm transition-colors hover:border-primary/40">
-										{/* whole card opens the details; actions sit above it */}
-										<Link
-											to={`/friendly/${m.id}`}
-											aria-label={t('friendly.openDetails')}
-											className="absolute inset-0 z-0 rounded-(--radius-lg)"
-										/>
-										<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-2">
-											{host?.avatar ? (
-												<img
-													src={host.avatar}
-													alt=""
-													className="size-8 rounded-full object-cover"
-												/>
-											) : (
-												<span className="flex size-8 items-center justify-center rounded-full bg-surface-2 text-text-muted">
-													<UserIcon size={16} />
-												</span>
-											)}
-											<span className="min-w-0 flex-1 truncate font-medium">
-												{host?.name ?? '—'}
-											</span>
-											{m.is_open !== null && (
-												<Badge tone={m.is_open ? 'primary' : 'neutral'}>
-													{m.is_open ? t('friendly.openBadge') : t('friendly.closedBadge')}
-												</Badge>
-											)}
-											{(m.level_min !== null || m.level_max !== null) && (
-												<Badge tone="neutral">
-													{t('friendly.levelBadge', {
-														range: `${m.level_min ?? 1}–${m.level_max ?? 7}`,
-													})}
-												</Badge>
-											)}
-											{!m.rated && <Badge tone="neutral">{t('friendly.unrated')}</Badge>}
-										</div>
-										{(meta.length > 0 || m.note) && (
-											<div className="pointer-events-none relative z-10 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
-												{meta.map((bit) => (
-													<span key={bit as string}>{bit}</span>
-												))}
-												{m.note && <span className="truncate italic">{m.note}</span>}
-											</div>
-										)}
-										<div className="relative z-10 flex items-center justify-end gap-2">
-											{mineSeek ? (
-												<Badge tone="primary">{t('friendly.yourSeek')}</Badge>
-											) : requested.has(m.id) ? (
-												<Badge tone="accent">{t('friendly.joinRequested')}</Badge>
-											) : gated ? (
-												<span className="text-xs text-text-muted">
-													{t('friendly.levelBlocked')}
-												</span>
-											) : canAct ? (
-												<Button
-													size="sm"
-													variant="secondary"
-													loading={joining}
-													onClick={() => {
-														setJoiningId(m.id)
-														join.mutate(m.id)
-													}}
-												>
-													{m.is_open ? t('friendly.join') : t('friendly.askJoin')}
-												</Button>
-											) : null}
-										</div>
-									</Card>
-								</BorderLoader>
-							</li>
-						)
-					})}
-				</ul>
+				<>
+					{/* фільтри: пошук, клуб, рівень, формат */}
+					<div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+						<div className="col-span-2 sm:min-w-52 sm:flex-1">
+							<Input
+								placeholder={t('friendly.searchPlaceholder')}
+								value={query}
+								onChange={(e) => setQuery(e.target.value)}
+							/>
+						</div>
+						<Select<string>
+							aria-label={t('friendly.filterClub')}
+							value={clubFilter}
+							onChange={setClubFilter}
+							options={[
+								{ value: 'all', label: `${t('friendly.filterClub')}: ${t('filters.all')}` },
+								...CLUBS.map((c) => ({ value: c, label: c.replace(/^Ужгород,\s*/, '') })),
+							]}
+						/>
+						<Select<string>
+							aria-label={t('friendly.filterFormat')}
+							value={formatFilter}
+							onChange={setFormatFilter}
+							options={[
+								{ value: 'all', label: `${t('friendly.filterFormat')}: ${t('filters.all')}` },
+								{ value: 'singles', label: t('adminT.singles') },
+								{ value: 'doubles', label: t('adminT.doubles') },
+							]}
+						/>
+						<Select<string>
+							aria-label={t('friendly.filterLevel')}
+							value={levelFilter}
+							onChange={setLevelFilter}
+							options={[
+								{ value: 'all', label: `${t('friendly.filterLevel')}: ${t('filters.all')}` },
+								{ value: 'fits', label: t('friendly.filterFits') },
+								...Array.from({ length: 7 }, (_, i) => ({
+									value: String(i + 1),
+									label: `${t('filters.level')} ${i + 1}`,
+								})),
+							]}
+						/>
+					</div>
+
+					{isLoading ? (
+						<div className="flex min-h-[20dvh] items-center justify-center text-text-muted">
+							<Spinner size={26} />
+						</div>
+					) : groups.length === 0 ? (
+						<EmptyState
+							title={rows.length === 0 ? t('friendly.boardEmpty') : t('friendly.nothingFound')}
+						/>
+					) : (
+						<div className="flex flex-col gap-5">
+							{groups.map(([label, list]) => (
+								<div key={label} className="flex flex-col gap-2">
+									<div className="flex items-center gap-2">
+										<h3 className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+											{label}
+										</h3>
+										<span className="text-xs text-text-muted">· {list.length}</span>
+										<span className="h-px flex-1 bg-border" />
+									</div>
+									{list.map((m) => {
+										const slots = capacityOf[m.id] ?? { capacity: 1, mine: 1, theirs: 0 }
+										const sides = m.side1_id ? (sideNames[m.side1_id] ?? []) : []
+										return (
+											<BoardCard
+												key={m.id}
+												match={m}
+												host={m.side1_id ? hosts[m.side1_id] : undefined}
+												partners={sides.slice(1)}
+												opponents={m.side2_id ? (sideNames[m.side2_id] ?? []) : []}
+												slots={slots}
+												mine={
+													(!!m.side1_id && mineSides.has(m.side1_id)) ||
+													(!!m.side2_id && mineSides.has(m.side2_id))
+												}
+												requested={requested.has(m.id)}
+												gated={levelGated(m)}
+												canAct={canAct}
+												joining={join.isPending && joiningId === m.id}
+												onJoin={() => {
+													setJoiningId(m.id)
+													join.mutate(m.id)
+												}}
+											/>
+										)
+									})}
+								</div>
+							))}
+						</div>
+					)}
+				</>
 			)}
 		</section>
 	)

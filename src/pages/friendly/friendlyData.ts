@@ -55,7 +55,7 @@ export async function loadSides(sideIds: string[]) {
 	return { members: (members ?? []) as SideMember[], userNames }
 }
 
-/** Board of friendly events still waiting for an opponent. */
+/** Дошка: усі публічні матчі у пошуку, де ще є вільні слоти. */
 export function useBoard(myId: string | undefined) {
 	return useQuery({
 		queryKey: [...FRIENDLY_KEY, 'board'],
@@ -65,26 +65,69 @@ export function useBoard(myId: string | undefined) {
 				.from('matches')
 				.select('*')
 				.is('tournament_id', null)
-				.is('side2_id', null)
 				.eq('status', 'pending')
+				.eq('is_open', true)
 				.order('scheduled_at', { ascending: true, nullsFirst: false })
 			if (error) throw error
 			const rows = matches ?? []
-			const { members, userNames } = await loadSides(
-				rows.map((m) => m.side1_id).filter((x): x is string => !!x),
+			const sideIds = rows.flatMap((m) => [m.side1_id, m.side2_id]).filter((x): x is string => !!x)
+			const { members, userNames } = await loadSides(sideIds)
+
+			// «pair» сторона → два слоти; матч показуємо, поки є вільне місце
+			const { data: sideRows } = await supabase
+				.from('participants')
+				.select('id, kind')
+				.in('id', sideIds.length ? sideIds : ['00000000-0000-0000-0000-000000000000'])
+			const kindOf = Object.fromEntries((sideRows ?? []).map((p) => [p.id, p.kind]))
+			const countOn = (sideId: string | null) =>
+				sideId ? members.filter((m) => m.participant_id === sideId).length : 0
+			const withFreeSlots = rows.filter((m) => {
+				const capacity = m.side1_id && kindOf[m.side1_id] === 'pair' ? 2 : 1
+				return capacity * 2 - countOn(m.side1_id) - countOn(m.side2_id) > 0
+			})
+
+			const sideNames = Object.fromEntries(
+				sideIds.map((sid) => [
+					sid,
+					members
+						.filter((m) => m.participant_id === sid)
+						.map((m) => userNames[m.user_id]?.name ?? '—'),
+				]),
 			)
 			const hosts = Object.fromEntries(
-				members.map((m) => [
-					m.participant_id,
-					{ user_id: m.user_id, ...(userNames[m.user_id] ?? { name: '—', avatar: null }) },
-				]),
+				members
+					.filter((m) => m.role === 'captain')
+					.map((m) => [
+						m.participant_id,
+						{ user_id: m.user_id, ...(userNames[m.user_id] ?? { name: '—', avatar: null }) },
+					]),
+			)
+			const mineMatch = new Set(
+				members.filter((m) => m.user_id === myId).map((m) => m.participant_id),
 			)
 			const { data: myRequests } = await supabase
 				.from('friendly_requests')
 				.select('match_id')
 				.eq('requested_by', myId as string)
 				.eq('status', 'pending')
-			return { rows, hosts, requested: new Set((myRequests ?? []).map((r) => r.match_id)) }
+			const capacityOf = Object.fromEntries(
+				withFreeSlots.map((m) => [
+					m.id,
+					{
+						capacity: m.side1_id && kindOf[m.side1_id] === 'pair' ? 2 : 1,
+						mine: countOn(m.side1_id),
+						theirs: countOn(m.side2_id),
+					},
+				]),
+			)
+			return {
+				rows: withFreeSlots,
+				hosts,
+				sideNames,
+				capacityOf,
+				mineSides: mineMatch,
+				requested: new Set((myRequests ?? []).map((r) => r.match_id)),
+			}
 		},
 	})
 }
