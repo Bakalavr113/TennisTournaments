@@ -17,7 +17,13 @@ import type { MatchRow } from '../../lib/bracket'
 import { useRespondResult } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
 import { ResultModal } from '../tournaments/ResultModal'
-import { fmtWhen, useBoard, useInvalidateFriendly, useMyFriendly } from './friendlyData'
+import {
+	fmtDuration,
+	fmtWhen,
+	useBoard,
+	useInvalidateFriendly,
+	useMyFriendly,
+} from './friendlyData'
 
 type Tab = 'board' | 'mine'
 
@@ -91,7 +97,9 @@ function MyMatches() {
 					const pending = pr?.status === 'pending'
 					const mineProposed = pending && pr.proposed_by === myId
 					const meta = [
-						fmtWhen(m.scheduled_at),
+						[fmtWhen(m.scheduled_at), fmtDuration(m.duration_minutes)]
+							.filter(Boolean)
+							.join(' · ') || null,
 						[m.location, m.court ? t('groups.court', { n: m.court }) : null]
 							.filter(Boolean)
 							.join(' · ') || null,
@@ -400,7 +408,9 @@ export function FriendlyPage() {
 							(myLevel === null || myLevel < (m.level_min ?? 1) || myLevel > (m.level_max ?? 7))
 						const joining = join.isPending && joiningId === m.id
 						const meta = [
-							fmtWhen(m.scheduled_at),
+							[fmtWhen(m.scheduled_at), fmtDuration(m.duration_minutes)]
+								.filter(Boolean)
+								.join(' · ') || null,
 							[m.location, m.court ? t('groups.court', { n: m.court }) : null]
 								.filter(Boolean)
 								.join(' · ') || null,

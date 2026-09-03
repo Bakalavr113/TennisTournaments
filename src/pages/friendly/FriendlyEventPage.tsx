@@ -11,47 +11,15 @@ import {
 	ClockIcon,
 	EmptyState,
 	LocationIcon,
+	Modal,
 	Select,
 	Spinner,
-	UserIcon,
 } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
 import { ResultModal } from '../tournaments/ResultModal'
-import { fmtWhen, useFriendlyEvent, useInvalidateFriendly } from './friendlyData'
-
-type SidePlayer = { user_id: string; name: string; avatar: string | null }
-
-/** [аватар] імʼя — або плейсхолдер, поки суперника немає. */
-function SideBlock({ player, placeholder }: { player?: SidePlayer; placeholder: string }) {
-	return (
-		<div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
-			{player?.avatar ? (
-				<img src={player.avatar} alt="" className="size-14 rounded-full object-cover" />
-			) : (
-				<span
-					className={`flex size-14 items-center justify-center rounded-full ${
-						player
-							? 'bg-surface-2 text-text-muted'
-							: 'border border-dashed border-border text-text-muted/70'
-					}`}
-				>
-					<UserIcon size={26} />
-				</span>
-			)}
-			{player ? (
-				<Link
-					to={`/players/${player.user_id}`}
-					className="max-w-full truncate text-sm font-medium hover:underline"
-				>
-					{player.name}
-				</Link>
-			) : (
-				<span className="max-w-full truncate text-sm text-text-muted italic">{placeholder}</span>
-			)}
-		</div>
-	)
-}
+import { fmtDuration, fmtWhen, useFriendlyEvent, useInvalidateFriendly } from './friendlyData'
+import { SidesBlock, SlotAvatar } from './PlayerSlots'
 
 /** /friendly/:id — повні деталі івенту: сторони, умови, запити, дії. */
 export function FriendlyEventPage() {
@@ -63,8 +31,8 @@ export function FriendlyEventPage() {
 	const { data, isLoading } = useFriendlyEvent(id)
 	const invalidate = useInvalidateFriendly()
 	const [resultOpen, setResultOpen] = useState(false)
-	const [inviteId, setInviteId] = useState('')
 	const [assignId, setAssignId] = useState('')
+	const [picking, setPicking] = useState<1 | 2 | null>(null)
 
 	// список гравців для inline-піків (запросити / вказати суперника)
 	const { data: candidates } = useQuery({
@@ -103,19 +71,6 @@ export function FriendlyEventPage() {
 		},
 		onSuccess: invalidate,
 	})
-	const invite = useMutation({
-		mutationFn: async () => {
-			const { error } = await supabase.rpc('invite_to_friendly', {
-				p_match_id: id,
-				p_user: inviteId,
-			})
-			if (error) throw error
-		},
-		onSuccess: async () => {
-			setInviteId('')
-			await invalidate()
-		},
-	})
 	const assignGuest = useMutation({
 		mutationFn: async () => {
 			const { error } = await supabase.rpc('assign_guest_opponent', {
@@ -126,6 +81,20 @@ export function FriendlyEventPage() {
 		},
 		onSuccess: async () => {
 			setAssignId('')
+			await invalidate()
+		},
+	})
+	const addPlayer = useMutation({
+		mutationFn: async ({ userId, side }: { userId: string; side: 1 | 2 }) => {
+			const { error } = await supabase.rpc('add_friendly_player', {
+				p_match_id: id,
+				p_user: userId,
+				p_side: side,
+			})
+			if (error) throw error
+		},
+		onSuccess: async () => {
+			setPicking(null)
 			await invalidate()
 		},
 	})
@@ -160,7 +129,19 @@ export function FriendlyEventPage() {
 		)
 	}
 
-	const { match, side1, side2, requests, userNames } = data
+	const { match, side1, side2, requests, userNames, stats, capacity } = data
+	// я завжди ліворуч: якщо я у другій стороні — сторони міняються місцями
+	const iAmSide2 = side2.some((p) => p.user_id === myId)
+	const mineSide = iAmSide2 ? side2 : side1
+	const theirSide = iAmSide2 ? side1 : side2
+	const hostId = side1[0]?.user_id
+	const ratingNote = (userId: string) => {
+		const r = stats[userId]
+		if (!r?.rating) return undefined
+		return r.matches
+			? `${r.rating.toFixed(2)} · ${t('friendly.gamesShort', { n: r.matches })}`
+			: r.rating.toFixed(2)
+	}
 	const isHost = side1.some((p) => p.user_id === myId)
 	const isOpponent = side2.some((p) => p.user_id === myId)
 	const myInvite = requests.find((r) => r.kind === 'invite' && r.user_id === myId)
@@ -176,8 +157,9 @@ export function FriendlyEventPage() {
 		join.isPending || respondJoin.isPending || respondInvite.isPending || cancel.isPending
 	// гостьова сторона = сторона без учасників
 	const guestSide = !!match.side2_id && side2.length === 0
+	const inMatch = new Set([...side1, ...side2].map((p) => p.user_id))
 	const playerOptions = (candidates ?? [])
-		.filter((p) => p.id !== myId && !p.is_banned && p.is_onboarding_finished)
+		.filter((p) => p.id !== myId && !inMatch.has(p.id) && !p.is_banned && p.is_onboarding_finished)
 		.map((p) => ({ value: p.id, label: `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() }))
 		.sort((a, b) => a.label.localeCompare(b.label, 'uk'))
 
@@ -187,15 +169,20 @@ export function FriendlyEventPage() {
 
 			<BorderLoader loading={busy}>
 				<Card className="flex flex-col gap-5 p-5 md:p-6">
-					{/* сторони: [аватар] імʼя vs [аватар] імʼя (або плейсхолдер) */}
-					<div className="flex items-start gap-3">
-						<SideBlock player={side1[0]} placeholder="—" />
-						<span className="pt-5 text-sm font-medium text-text-muted">vs</span>
-						<SideBlock
-							player={side2[0]}
-							placeholder={seeking ? t('friendly.seeking') : t('friendly.guest')}
-						/>
-					</div>
+					{/* гравці: зліва ти, справа суперник — той самий блок, що при створенні */}
+					<SidesBlock
+						mine={mineSide.map((p) => ({
+							...p,
+							note: p.user_id === hostId ? t('friendly.hostNote') : ratingNote(p.user_id),
+						}))}
+						theirs={theirSide.map((p) => ({ ...p, note: ratingNote(p.user_id) }))}
+						capacity={capacity}
+						guest={guestSide}
+						onAddMine={isHost && mineSide.length < capacity ? () => setPicking(1) : undefined}
+						onAddTheirs={
+							isHost && !guestSide && theirSide.length < capacity ? () => setPicking(2) : undefined
+						}
+					/>
 
 					<div className="flex flex-wrap items-center justify-center gap-2">
 						{match.is_open !== null && (
@@ -223,12 +210,18 @@ export function FriendlyEventPage() {
 							)}
 					</div>
 
-					{(match.scheduled_at || match.location || match.court || match.note) && (
+					{(match.scheduled_at ||
+						match.duration_minutes ||
+						match.location ||
+						match.court ||
+						match.note) && (
 						<div className="flex flex-col gap-2 border-t border-border pt-4 text-sm">
-							{match.scheduled_at && (
+							{(match.scheduled_at || match.duration_minutes) && (
 								<span className="flex items-center gap-2">
 									<ClockIcon size={15} className="text-text-muted" />
-									{fmtWhen(match.scheduled_at)}
+									{[fmtWhen(match.scheduled_at), fmtDuration(match.duration_minutes)]
+										.filter(Boolean)
+										.join(' · ')}
 								</span>
 							)}
 							{(match.location || match.court) && (
@@ -297,28 +290,6 @@ export function FriendlyEventPage() {
 				</Card>
 			</BorderLoader>
 
-			{/* хост шукає суперника → може покликати конкретного гравця (та сама форма, що при створенні) */}
-			{isHost && seeking && (
-				<Card className="flex flex-col gap-3 p-5">
-					<h3 className="text-sm font-semibold">{t('friendly.invite')}</h3>
-					<p className="text-xs text-text-muted">{t('friendly.inviteHint')}</p>
-					<div className="flex flex-wrap items-end gap-2">
-						<span className="min-w-40 flex-1">
-							<Select<string>
-								aria-label={t('friendly.invite')}
-								value={inviteId}
-								onChange={setInviteId}
-								options={[{ value: '', label: t('participants.choosePlayer') }, ...playerOptions]}
-							/>
-						</span>
-						<Button loading={invite.isPending} disabled={!inviteId} onClick={() => invite.mutate()}>
-							{t('friendly.sendInvite')}
-						</Button>
-					</div>
-					{invite.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
-				</Card>
-			)}
-
 			{/* матч із гостем → вказати, хто то насправді був */}
 			{isHost && guestSide && match.status === 'scheduled' && (
 				<Card className="flex flex-col gap-3 p-5">
@@ -345,45 +316,54 @@ export function FriendlyEventPage() {
 				</Card>
 			)}
 
-			{/* хто проситься (бачить лише хост закритого івенту) */}
+			{/* хто проситься — хост підтверджує */}
 			{isHost && joinRequests.length > 0 && (
 				<Card className="flex flex-col gap-3 p-5">
-					<h3 className="text-sm font-semibold">
+					<h3 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
 						{t('friendly.requests')} · {joinRequests.length}
 					</h3>
-					<ul className="flex flex-col divide-y divide-border">
+					<ul className="flex flex-col gap-2">
 						{joinRequests.map((r) => {
 							const who = userNames[r.requested_by]
+							const st = stats[r.requested_by]
+							const meta = [
+								st?.rating ? t('friendly.levelValue', { v: st.rating.toFixed(2) }) : null,
+								st?.matches ? t('friendly.gamesShort', { n: st.matches }) : null,
+							].filter(Boolean)
 							return (
-								<li key={r.id} className="flex flex-wrap items-center gap-2 py-2.5 sm:gap-3">
-									{who?.avatar ? (
-										<img src={who.avatar} alt="" className="size-9 rounded-full object-cover" />
-									) : (
-										<span className="flex size-9 items-center justify-center rounded-full bg-surface-2 text-text-muted">
-											<UserIcon size={17} />
-										</span>
-									)}
+								<li key={r.id} className="flex flex-wrap items-center gap-2">
+									<SlotAvatar
+										player={{
+											user_id: r.requested_by,
+											name: who?.name ?? '—',
+											avatar: who?.avatar ?? null,
+										}}
+									/>
 									<Link
 										to={`/players/${r.requested_by}`}
-										className="min-w-0 flex-1 basis-32 truncate text-sm font-medium hover:underline"
+										className="flex min-w-0 flex-1 basis-32 flex-col hover:underline"
 									>
-										{who?.name ?? '—'}
+										<span className="truncate text-sm font-medium">{who?.name ?? '—'}</span>
+										{meta.length > 0 && (
+											<span className="truncate text-xs text-text-muted">{meta.join(' · ')}</span>
+										)}
 									</Link>
-									<span className="ml-auto flex shrink-0 gap-2">
+									<span className="ml-auto flex shrink-0 items-center gap-2">
+										<Button
+											variant="ghost"
+											size="sm"
+											aria-label={t('friendly.decline')}
+											loading={respondJoin.isPending}
+											onClick={() => respondJoin.mutate({ requestId: r.id, accept: false })}
+										>
+											✕
+										</Button>
 										<Button
 											size="sm"
 											loading={respondJoin.isPending}
 											onClick={() => respondJoin.mutate({ requestId: r.id, accept: true })}
 										>
-											{t('friendly.accept')}
-										</Button>
-										<Button
-											size="sm"
-											variant="secondary"
-											loading={respondJoin.isPending}
-											onClick={() => respondJoin.mutate({ requestId: r.id, accept: false })}
-										>
-											{t('friendly.decline')}
+											{t('friendly.approve')}
 										</Button>
 									</span>
 								</li>
@@ -393,6 +373,30 @@ export function FriendlyEventPage() {
 				</Card>
 			)}
 
+			<Modal
+				open={picking !== null}
+				onClose={() => setPicking(null)}
+				title={picking === 1 ? t('friendly.partner') : t('friendly.opponentPick')}
+			>
+				<ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto">
+					{playerOptions.length === 0 && (
+						<li className="py-3 text-sm text-text-muted">{t('common.empty')}</li>
+					)}
+					{playerOptions.map((o) => (
+						<li key={o.value}>
+							<button
+								type="button"
+								disabled={addPlayer.isPending}
+								onClick={() => picking && addPlayer.mutate({ userId: o.value, side: picking })}
+								className="flex w-full items-center gap-3 py-2.5 text-left hover:text-primary disabled:opacity-60"
+							>
+								<span className="min-w-0 flex-1 truncate text-sm font-medium">{o.label}</span>
+							</button>
+						</li>
+					))}
+				</ul>
+				{addPlayer.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
+			</Modal>
 			{resultOpen && (
 				<ResultModal
 					match={match}

@@ -22,6 +22,10 @@ export const fmtWhen = (iso: string | null) =>
 			})
 		: null
 
+/** 60 → «1 год», 90 → «1.5 год», 120 → «2 год» */
+export const fmtDuration = (minutes: number | null) =>
+	minutes ? `${(minutes / 60).toString().replace('.5', '.5')} год` : null
+
 export const useInvalidateFriendly = () => {
 	const queryClient = useQueryClient()
 	return () =>
@@ -198,6 +202,14 @@ export function useFriendlyEvent(matchId: string) {
 				.maybeSingle()
 			if (error) throw error
 			if (!match) return null
+			// «pair» сторона → два слоти на сторону
+			const { data: sideRow } = await supabase
+				.from('participants')
+				.select('kind')
+				.eq('id', match.side1_id as string)
+				.maybeSingle()
+			const capacity = sideRow?.kind === 'pair' ? 2 : 1
+
 			const { members, userNames } = await loadSides(
 				[match.side1_id, match.side2_id].filter((x): x is string => !!x),
 			)
@@ -217,21 +229,49 @@ export function useFriendlyEvent(matchId: string) {
 					userNames[n.id as string] = { name: displayName(n), avatar: n.avatar_url }
 				}
 			}
+
+			// рейтинг і кількість матчів — підписи у слотах та в запитах
+			const allIds = Array.from(new Set([...members.map((m) => m.user_id), ...requesterIds]))
+			const stats: Record<string, { rating?: number; matches?: number }> = {}
+			if (allIds.length > 0) {
+				const [ratingsRes, statsRes] = await Promise.all([
+					supabase
+						.from('player_ratings')
+						.select('user_id, rating')
+						.eq('discipline', 'singles')
+						.in('user_id', allIds),
+					supabase.from('user_stats').select('user_id, matches_played').in('user_id', allIds),
+				])
+				for (const r of ratingsRes.data ?? []) {
+					stats[r.user_id] = { ...stats[r.user_id], rating: r.rating }
+				}
+				for (const r of statsRes.data ?? []) {
+					if (r.user_id) stats[r.user_id] = { ...stats[r.user_id], matches: r.matches_played ?? 0 }
+				}
+			}
+
+			const pendingInvites = new Set(
+				(requests ?? []).filter((r) => r.kind === 'invite').map((r) => r.user_id),
+			)
 			const side = (participantId: string | null) =>
 				participantId
 					? members
 							.filter((m) => m.participant_id === participantId)
+							.sort((a, b) => (a.role === 'captain' ? 0 : 1) - (b.role === 'captain' ? 0 : 1))
 							.map((m) => ({
 								user_id: m.user_id,
 								...(userNames[m.user_id] ?? { name: '—', avatar: null }),
+								pending: pendingInvites.has(m.user_id),
 							}))
 					: []
 			return {
 				match,
+				capacity,
 				side1: side(match.side1_id),
 				side2: side(match.side2_id),
 				requests: (requests ?? []) as FriendlyRequest[],
 				userNames,
+				stats,
 			}
 		},
 	})

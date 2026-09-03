@@ -195,6 +195,37 @@ body {
 	background: transparent;
 	border-left-color: var(--color-border);
 }
+/* react-datepicker paints the time column white — beat it on specificity */
+.tt-datepicker .react-datepicker__time-container .react-datepicker__time,
+.tt-datepicker
+	.react-datepicker__time-container
+	.react-datepicker__time
+	.react-datepicker__time-box,
+.tt-datepicker
+	.react-datepicker__time-container
+	.react-datepicker__time
+	.react-datepicker__time-box
+	ul.react-datepicker__time-list {
+	background: transparent;
+	color: var(--color-text);
+}
+.tt-datepicker
+	.react-datepicker__time-container
+	.react-datepicker__time
+	.react-datepicker__time-box
+	ul.react-datepicker__time-list
+	li.react-datepicker__time-list-item {
+	color: var(--color-text);
+}
+.tt-datepicker
+	.react-datepicker__time-container
+	.react-datepicker__time
+	.react-datepicker__time-box
+	ul.react-datepicker__time-list
+	li.react-datepicker__time-list-item--disabled {
+	color: var(--color-text-muted);
+	opacity: 0.5;
+}
 .tt-datepicker .react-datepicker__navigation-icon::before {
 	border-color: var(--color-text-muted);
 }

@@ -227,6 +227,7 @@ export type Database = {
 					level_max: number | null
 					level_min: number | null
 					loser_to_match_id: string | null
+					duration_minutes: number | null
 					loser_to_slot: number | null
 					is_open: boolean | null
 					location: string | null
@@ -256,6 +257,7 @@ export type Database = {
 					level_max?: number | null
 					level_min?: number | null
 					loser_to_match_id?: string | null
+					duration_minutes?: number | null
 					loser_to_slot?: number | null
 					is_open?: boolean | null
 					location?: string | null
@@ -285,6 +287,7 @@ export type Database = {
 					level_max?: number | null
 					level_min?: number | null
 					loser_to_match_id?: string | null
+					duration_minutes?: number | null
 					loser_to_slot?: number | null
 					is_open?: boolean | null
 					location?: string | null
@@ -910,6 +913,10 @@ export type Database = {
 			}
 		}
 		Functions: {
+			add_friendly_player: {
+				Args: { p_match_id: string; p_side: number; p_user: string }
+				Returns: undefined
+			}
 			admin_list_user_phones: {
 				Args: never
 				Returns: {
@@ -955,10 +962,12 @@ export type Database = {
 			create_friendly: {
 				Args: {
 					p_court?: number
+					p_doubles?: boolean
+					p_duration?: number
+					p_guest?: boolean
 					p_level_max?: number
 					p_level_min?: number
 					p_location?: string
-					p_mode: string
 					p_note?: string
 					p_open?: boolean
 					p_opponent?: string
