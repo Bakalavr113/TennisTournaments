@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -16,13 +16,19 @@ import { CLUBS, courtsOf } from '../../lib/clubs'
 import { supabase } from '../../lib/supabase'
 import { useInvalidateFriendly } from './friendlyData'
 
-/** /friendly/new — окремий екран створення товариського івенту. */
+type Format = 'singles' | 'doubles'
+/** singles: кого шукаємо; doubles завжди з конкретними гравцями */
+type Opponent = 'seek' | 'invite' | 'guest'
+
+/** /friendly/new — одна форма на всі варіанти товариського матчу. */
 export function CreateFriendlyPage() {
 	const { t } = useTranslation()
 	const navigate = useNavigate()
-	const { profile, profileComplete } = useAuth()
+	const { session, profile, profileComplete } = useAuth()
 	const invalidate = useInvalidateFriendly()
 
+	const [format, setFormat] = useState<Format>('singles')
+	const [opponentMode, setOpponentMode] = useState<Opponent>('seek')
 	const [access, setAccess] = useState<'open' | 'closed'>('open')
 	const [rated, setRated] = useState(true)
 	const [when, setWhen] = useState<Date | null>(null)
@@ -31,19 +37,50 @@ export function CreateFriendlyPage() {
 	const [note, setNote] = useState('')
 	const [levelMin, setLevelMin] = useState('')
 	const [levelMax, setLevelMax] = useState('')
+	const [opponent, setOpponent] = useState('')
+	const [partner, setPartner] = useState('')
+	const [opponent2, setOpponent2] = useState('')
 
+	const { data: candidates } = useQuery({
+		queryKey: ['players'],
+		queryFn: async () => {
+			const { data, error } = await supabase.from('profiles').select('*')
+			if (error) throw error
+			return data
+		},
+	})
+	const playerOptions = (candidates ?? [])
+		.filter((p) => p.id !== session?.user.id && !p.is_banned && p.is_onboarding_finished)
+		.map((p) => ({ value: p.id, label: `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() }))
+		.sort((a, b) => a.label.localeCompare(b.label, 'uk'))
+
+	const isDoubles = format === 'doubles'
+	const mode = isDoubles ? 'doubles' : opponentMode
+	const picked = isDoubles ? [partner, opponent, opponent2] : []
 	const courts = courtsOf(club)
+	const rangeInvalid = !!levelMin && !!levelMax && Number(levelMin) > Number(levelMax)
+	const playersOk = isDoubles
+		? picked.every(Boolean) && new Set(picked).size === 3
+		: mode !== 'invite' || !!opponent
+	const canSubmit = profileComplete && !profile?.is_banned && !rangeInvalid && playersOk
+	// рівні фільтрують дошку, тож мають сенс лише для пошуку суперника
+	const showLevels = !isDoubles && mode === 'seek'
+
 	const create = useMutation({
 		mutationFn: async () => {
-			const { data, error } = await supabase.rpc('create_friendly_event', {
+			const { data, error } = await supabase.rpc('create_friendly', {
+				p_mode: mode,
 				p_open: access === 'open',
 				p_rated: rated,
 				p_note: note.trim() || undefined,
 				p_location: club || undefined,
 				p_court: court ? Number(court) : undefined,
 				p_scheduled_at: when ? when.toISOString() : undefined,
-				p_level_min: levelMin ? Number(levelMin) : undefined,
-				p_level_max: levelMax ? Number(levelMax) : undefined,
+				p_level_min: showLevels && levelMin ? Number(levelMin) : undefined,
+				p_level_max: showLevels && levelMax ? Number(levelMax) : undefined,
+				p_opponent: isDoubles ? opponent : mode === 'invite' ? opponent : undefined,
+				p_partner: isDoubles ? partner : undefined,
+				p_opponent2: isDoubles ? opponent2 : undefined,
 			})
 			if (error) throw error
 			return data as string
@@ -61,8 +98,20 @@ export function CreateFriendlyPage() {
 			label: `${t('filters.level')} ${i + 1}`,
 		})),
 	]
-	const rangeInvalid = !!levelMin && !!levelMax && Number(levelMin) > Number(levelMax)
-	const canSubmit = profileComplete && !profile?.is_banned && !rangeInvalid
+	const playerSelect = (label: string, value: string, onChange: (v: string) => void) => (
+		<div className="flex flex-col gap-1.5">
+			<span className="text-sm font-medium text-text">{label}</span>
+			<Select<string>
+				aria-label={label}
+				value={value}
+				onChange={onChange}
+				options={[
+					{ value: '', label: t('participants.choosePlayer') },
+					...playerOptions.filter((o) => !picked.includes(o.value) || o.value === value),
+				]}
+			/>
+		</div>
+	)
 
 	return (
 		<section className="mx-auto flex w-full max-w-xl flex-col gap-4">
@@ -70,106 +119,159 @@ export function CreateFriendlyPage() {
 			<h2 className="text-xl font-semibold">{t('friendly.create')}</h2>
 
 			<Card className="flex flex-col gap-5 p-5 md:p-6">
-				{/* хто може приєднатися */}
 				<RadioCards
-					label={t('friendly.accessLabel')}
+					label={t('friendly.formatLabel')}
 					options={[
-						{ value: 'open', label: t('friendly.openBadge') },
-						{ value: 'closed', label: t('friendly.closedBadge') },
+						{ value: 'singles', label: t('adminT.singles') },
+						{ value: 'doubles', label: t('adminT.doubles') },
 					]}
-					value={access}
-					onChange={setAccess}
+					value={format}
+					onChange={setFormat}
 					columns={2}
 				/>
-				<p className="-mt-2 text-xs text-text-muted">
-					{access === 'open' ? t('friendly.openLabel') : t('friendly.closedLabel')}
-				</p>
 
-				<DateTimePicker
-					label={t('friendly.whenLabel')}
-					value={when}
-					onChange={setWhen}
-					futureOnly
-					placeholder={t('schedule.noTime')}
-				/>
-
-				<div className="flex flex-col gap-1.5">
-					<span className="text-sm font-medium text-text">{t('friendly.clubLabel')}</span>
-					<Select<string>
-						aria-label={t('friendly.clubLabel')}
-						value={club}
-						onChange={(v) => {
-							setClub(v)
-							setCourt('')
-						}}
-						options={[
-							{ value: '', label: t('adminT.locationSelect') },
-							...CLUBS.map((c) => ({ value: c, label: c })),
-						]}
-					/>
-				</div>
-
-				{courts > 0 && (
-					<div className="flex flex-col gap-1.5">
-						<span className="text-sm font-medium text-text">{t('friendly.courtLabel')}</span>
-						<Select<string>
-							aria-label={t('friendly.courtLabel')}
-							value={court}
-							onChange={setCourt}
+				{isDoubles ? (
+					<div className="flex flex-col gap-4 border-t border-border pt-4">
+						<p className="text-xs text-text-muted">{t('friendly.doublesHint')}</p>
+						{playerSelect(t('friendly.partner'), partner, setPartner)}
+						{playerSelect(t('friendly.opponentN', { n: 1 }), opponent, setOpponent)}
+						{playerSelect(t('friendly.opponentN', { n: 2 }), opponent2, setOpponent2)}
+					</div>
+				) : (
+					<div className="flex flex-col gap-4 border-t border-border pt-4">
+						<RadioCards
+							label={t('friendly.opponentLabel')}
 							options={[
-								{ value: '', label: t('friendly.courtAny') },
-								...Array.from({ length: courts }, (_, i) => ({
-									value: String(i + 1),
-									label: t('groups.court', { n: i + 1 }),
-								})),
+								{ value: 'seek', label: t('friendly.modeSeek') },
+								{ value: 'invite', label: t('friendly.modeInvite') },
+								{ value: 'guest', label: t('friendly.modeGuest') },
 							]}
+							value={opponentMode}
+							onChange={setOpponentMode}
+							columns={3}
 						/>
+						<p className="-mt-2 text-xs text-text-muted">
+							{t(`friendly.modeHint.${opponentMode}`)}
+						</p>
+						{opponentMode === 'invite' &&
+							playerSelect(t('friendly.opponentPick'), opponent, setOpponent)}
+						{opponentMode === 'seek' && (
+							<div className="flex flex-col gap-1.5">
+								<RadioCards
+									label={t('friendly.accessLabel')}
+									options={[
+										{ value: 'open', label: t('friendly.openBadge') },
+										{ value: 'closed', label: t('friendly.closedBadge') },
+									]}
+									value={access}
+									onChange={setAccess}
+									columns={2}
+								/>
+								<p className="text-xs text-text-muted">
+									{access === 'open' ? t('friendly.openLabel') : t('friendly.closedLabel')}
+								</p>
+							</div>
+						)}
 					</div>
 				)}
 
-				<Input
-					label={t('friendly.noteLabel')}
-					value={note}
-					maxLength={500}
-					onChange={(e) => setNote(e.target.value)}
-					hint={t('friendly.noteHint')}
-				/>
-
-				<div className="flex flex-col gap-1.5">
-					<span className="text-sm font-medium text-text">{t('friendly.levelRange')}</span>
-					<div className="grid grid-cols-2 gap-3">
-						<Select<string>
-							aria-label={`${t('friendly.levelRange')} — min`}
-							value={levelMin}
-							onChange={setLevelMin}
-							options={levelOptions}
-						/>
-						<Select<string>
-							aria-label={`${t('friendly.levelRange')} — max`}
-							value={levelMax}
-							onChange={setLevelMax}
-							options={levelOptions}
-						/>
+				<div className="flex flex-col gap-4 border-t border-border pt-4">
+					<DateTimePicker
+						label={t('friendly.whenLabel')}
+						value={when}
+						onChange={setWhen}
+						futureOnly
+						placeholder={t('schedule.noTime')}
+					/>
+					<div className="grid gap-4 sm:grid-cols-2">
+						<div className="flex flex-col gap-1.5">
+							<span className="text-sm font-medium text-text">{t('friendly.clubLabel')}</span>
+							<Select<string>
+								aria-label={t('friendly.clubLabel')}
+								value={club}
+								onChange={(v) => {
+									setClub(v)
+									setCourt('')
+								}}
+								options={[
+									{ value: '', label: t('adminT.locationSelect') },
+									...CLUBS.map((c) => ({ value: c, label: c })),
+								]}
+							/>
+						</div>
+						<div className="flex flex-col gap-1.5">
+							<span className="text-sm font-medium text-text">{t('friendly.courtLabel')}</span>
+							<Select<string>
+								aria-label={t('friendly.courtLabel')}
+								value={court}
+								onChange={setCourt}
+								disabled={courts === 0}
+								options={[
+									{
+										value: '',
+										label: courts === 0 ? t('friendly.courtPickClub') : t('friendly.courtAny'),
+									},
+									...Array.from({ length: courts }, (_, i) => ({
+										value: String(i + 1),
+										label: t('groups.court', { n: i + 1 }),
+									})),
+								]}
+							/>
+						</div>
 					</div>
-					<p className="text-xs text-text-muted">
-						{rangeInvalid ? (
-							<span className="text-danger">{t('friendly.rangeInvalid')}</span>
-						) : (
-							t('friendly.levelHint')
-						)}
-					</p>
+					<Input
+						label={t('friendly.noteLabel')}
+						value={note}
+						maxLength={500}
+						onChange={(e) => setNote(e.target.value)}
+						hint={t('friendly.noteHint')}
+					/>
 				</div>
 
-				<label className="flex items-start gap-2 text-sm">
+				{showLevels && (
+					<div className="flex flex-col gap-1.5 border-t border-border pt-4">
+						<span className="text-sm font-medium text-text">{t('friendly.levelRange')}</span>
+						<div className="grid grid-cols-2 gap-3">
+							<Select<string>
+								aria-label={`${t('friendly.levelRange')} — min`}
+								value={levelMin}
+								onChange={setLevelMin}
+								options={levelOptions}
+							/>
+							<Select<string>
+								aria-label={`${t('friendly.levelRange')} — max`}
+								value={levelMax}
+								onChange={setLevelMax}
+								options={levelOptions}
+							/>
+						</div>
+						<p className="text-xs text-text-muted">
+							{rangeInvalid ? (
+								<span className="text-danger">{t('friendly.rangeInvalid')}</span>
+							) : (
+								t('friendly.levelHint')
+							)}
+						</p>
+					</div>
+				)}
+
+				<label
+					className={`flex items-start gap-2 border-t border-border pt-4 text-sm ${
+						mode === 'guest' ? 'opacity-60' : ''
+					}`}
+				>
 					<input
 						type="checkbox"
-						checked={rated}
+						checked={mode === 'guest' ? false : rated}
+						disabled={mode === 'guest'}
 						onChange={(e) => setRated(e.target.checked)}
 						className="mt-0.5 size-4 accent-primary"
 					/>
 					<span className="flex flex-col">
 						{t('friendly.ratedLabel')}
-						<span className="text-xs text-text-muted">{t('friendly.ratedHint')}</span>
+						<span className="text-xs text-text-muted">
+							{mode === 'guest' ? t('friendly.ratedGuestHint') : t('friendly.ratedHint')}
+						</span>
 					</span>
 				</label>
 
@@ -184,7 +286,7 @@ export function CreateFriendlyPage() {
 						disabled={!canSubmit}
 						onClick={() => create.mutate()}
 					>
-						{t('friendly.publish')}
+						{mode === 'seek' ? t('friendly.publish') : t('friendly.createAndInvite')}
 					</Button>
 				</div>
 			</Card>

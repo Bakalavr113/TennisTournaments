@@ -952,6 +952,23 @@ export type Database = {
 				}
 				Returns: string
 			}
+			create_friendly: {
+				Args: {
+					p_court?: number
+					p_level_max?: number
+					p_level_min?: number
+					p_location?: string
+					p_mode: string
+					p_note?: string
+					p_open?: boolean
+					p_opponent?: string
+					p_opponent2?: string
+					p_partner?: string
+					p_rated?: boolean
+					p_scheduled_at?: string
+				}
+				Returns: string
+			}
 			create_friendly_doubles: {
 				Args: { p_opp1: string; p_opp2: string; p_partner: string }
 				Returns: string

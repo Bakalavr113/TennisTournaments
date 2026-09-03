@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
@@ -7,10 +7,7 @@ import {
 	BorderLoader,
 	Button,
 	Card,
-	DropdownMenu,
 	EmptyState,
-	Modal,
-	Select,
 	Spinner,
 	Tabs,
 	UserIcon,
@@ -24,139 +21,6 @@ import { fmtWhen, useBoard, useInvalidateFriendly, useMyFriendly } from './frien
 
 type Tab = 'board' | 'mine'
 
-/** Парний товариський: партнер + двоє суперників, згода всіх трьох. */
-function DoublesModal({ onClose }: { onClose: () => void }) {
-	const { t } = useTranslation()
-	const { session } = useAuth()
-	const invalidate = useInvalidateFriendly()
-	const [partner, setPartner] = useState('')
-	const [opp1, setOpp1] = useState('')
-	const [opp2, setOpp2] = useState('')
-	const { data: candidates } = useQuery({
-		queryKey: ['players'],
-		queryFn: async () => {
-			const { data, error } = await supabase.from('profiles').select('*')
-			if (error) throw error
-			return data
-		},
-	})
-	const options = (candidates ?? [])
-		.filter((p) => p.id !== session?.user.id && !p.is_banned && p.is_onboarding_finished)
-		.map((p) => ({ value: p.id, label: `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() }))
-		.sort((a, b) => a.label.localeCompare(b.label, 'uk'))
-	const picked = [partner, opp1, opp2]
-	const valid = picked.every(Boolean) && new Set(picked).size === 3
-	const create = useMutation({
-		mutationFn: async () => {
-			const { error } = await supabase.rpc('create_friendly_doubles', {
-				p_partner: partner,
-				p_opp1: opp1,
-				p_opp2: opp2,
-			})
-			if (error) throw error
-		},
-		onSuccess: async () => {
-			await invalidate()
-			onClose()
-		},
-	})
-	const pick = (label: string, value: string, onChange: (v: string) => void) => (
-		<Select<string>
-			aria-label={label}
-			value={value}
-			onChange={onChange}
-			options={[
-				{ value: '', label },
-				...options.filter((o) => !picked.includes(o.value) || o.value === value),
-			]}
-		/>
-	)
-	return (
-		<Modal
-			open
-			onClose={onClose}
-			title={t('friendly.doubles')}
-			footer={
-				<>
-					<Button variant="secondary" onClick={onClose}>
-						{t('settings.cancel')}
-					</Button>
-					<Button loading={create.isPending} disabled={!valid} onClick={() => create.mutate()}>
-						{t('friendly.challenge')}
-					</Button>
-				</>
-			}
-		>
-			<div className="flex flex-col gap-3">
-				<p className="text-sm text-text-muted">{t('friendly.doublesHint')}</p>
-				{pick(t('friendly.partner'), partner, setPartner)}
-				{pick(t('friendly.opponentN', { n: 1 }), opp1, setOpp1)}
-				{pick(t('friendly.opponentN', { n: 2 }), opp2, setOpp2)}
-				{create.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
-			</div>
-		</Modal>
-	)
-}
-
-/** «Вказати, хто то був»: обрати реального суперника для гостьового матчу. */
-function AssignGuestModal({ match, onClose }: { match: MatchRow; onClose: () => void }) {
-	const { t } = useTranslation()
-	const { session } = useAuth()
-	const invalidate = useInvalidateFriendly()
-	const [userId, setUserId] = useState('')
-	const { data: candidates } = useQuery({
-		queryKey: ['players'],
-		queryFn: async () => {
-			const { data, error } = await supabase.from('profiles').select('*')
-			if (error) throw error
-			return data
-		},
-	})
-	const options = (candidates ?? [])
-		.filter((p) => p.id !== session?.user.id && !p.is_banned && p.is_onboarding_finished)
-		.map((p) => ({ value: p.id, label: `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() }))
-		.sort((a, b) => a.label.localeCompare(b.label, 'uk'))
-	const assign = useMutation({
-		mutationFn: async () => {
-			const { error } = await supabase.rpc('assign_guest_opponent', {
-				p_match_id: match.id,
-				p_user: userId,
-			})
-			if (error) throw error
-		},
-		onSuccess: async () => {
-			await invalidate()
-			onClose()
-		},
-	})
-	return (
-		<Modal
-			open
-			onClose={onClose}
-			title={t('friendly.assign')}
-			footer={
-				<>
-					<Button variant="secondary" onClick={onClose}>
-						{t('settings.cancel')}
-					</Button>
-					<Button loading={assign.isPending} disabled={!userId} onClick={() => assign.mutate()}>
-						{t('auth.save')}
-					</Button>
-				</>
-			}
-		>
-			<div className="flex flex-col gap-3">
-				<Select<string>
-					value={userId}
-					onChange={setUserId}
-					options={[{ value: '', label: t('participants.choosePlayer') }, ...options]}
-				/>
-				{assign.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
-			</div>
-		</Modal>
-	)
-}
-
 /** Мої товариські матчі: запрошення, запити до моїх івентів, рахунок. */
 function MyMatches() {
 	const { t } = useTranslation()
@@ -169,7 +33,6 @@ function MyMatches() {
 		match: MatchRow
 		mode: 'submit' | 'propose'
 	} | null>(null)
-	const [assignMatch, setAssignMatch] = useState<MatchRow | null>(null)
 	const [actingId, setActingId] = useState<string | null>(null)
 
 	const cancel = useMutation({
@@ -341,11 +204,6 @@ function MyMatches() {
 												</Button>
 											</>
 										)}
-										{m.status === 'scheduled' && guest && (
-											<Button size="sm" variant="ghost" onClick={() => setAssignMatch(m)}>
-												{t('friendly.assign')}
-											</Button>
-										)}
 										{m.status === 'scheduled' && !pending && (
 											<Button
 												size="sm"
@@ -432,7 +290,6 @@ function MyMatches() {
 					}}
 				/>
 			)}
-			{assignMatch && <AssignGuestModal match={assignMatch} onClose={() => setAssignMatch(null)} />}
 		</div>
 	)
 }
@@ -478,7 +335,6 @@ export function FriendlyPage() {
 	const canAct = !!session && profileComplete && !profile?.is_banned
 	const [tab, setTab] = useState<Tab>('board')
 	const [joiningId, setJoiningId] = useState<string | null>(null)
-	const [doublesOpen, setDoublesOpen] = useState(false)
 
 	const join = useMutation({
 		mutationFn: async (matchId: string) => {
@@ -486,16 +342,6 @@ export function FriendlyPage() {
 			if (error) throw error
 		},
 		onSuccess: invalidate,
-	})
-	const guest = useMutation({
-		mutationFn: async () => {
-			const { error } = await supabase.rpc('create_guest_match')
-			if (error) throw error
-		},
-		onSuccess: async () => {
-			setTab('mine')
-			await invalidate()
-		},
 	})
 
 	const rows = data?.rows ?? []
@@ -511,24 +357,13 @@ export function FriendlyPage() {
 			<div className="flex flex-wrap items-center gap-2">
 				<h2 className="text-xl font-semibold">{t('friendly.title')}</h2>
 				{canAct && (
-					<span className="ml-auto flex items-center gap-2">
-						<Button size="sm" onClick={() => navigate('/friendly/new')}>
-							{t('friendly.create')}
-						</Button>
-						<DropdownMenu
-							ariaLabel={t('friendly.moreWays')}
-							items={[
-								{ label: t('friendly.doubles'), onClick: () => setDoublesOpen(true) },
-								{ label: t('friendly.guestMatch'), onClick: () => guest.mutate() },
-							]}
-						/>
-					</span>
+					<Button size="sm" className="ml-auto" onClick={() => navigate('/friendly/new')}>
+						{t('friendly.create')}
+					</Button>
 				)}
 			</div>
 			<p className="text-sm text-text-muted">{t('friendly.hint')}</p>
-			{(join.isError || guest.isError) && (
-				<p className="text-sm text-danger">{t('common.error')}</p>
-			)}
+			{join.isError && <p className="text-sm text-danger">{t('common.error')}</p>}
 
 			<Tabs<Tab>
 				tabs={[
@@ -647,8 +482,6 @@ export function FriendlyPage() {
 					})}
 				</ul>
 			)}
-
-			{doublesOpen && <DoublesModal onClose={() => setDoublesOpen(false)} />}
 		</section>
 	)
 }
