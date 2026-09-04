@@ -97,3 +97,35 @@
 
 - `20260903110000_friendly_anonymous_and_duration.sql` — окремого «режиму гостя» більше немає: якщо матч зіграно, а слот суперника ніхто не зайняв, при внесенні рахунку сторона створюється як анонімний «Гравець» (`private.friendly_fill_anonymous`). Новий RPC `submit_friendly_result(match, i_won, score)`: якщо на протилежній стороні є люди — йде через propose→confirm, якщо ні — записує одразу. `duration_minutes` тепер 60–720 (крок 30). `create_guest_match` видалено.
 - `20260903120000_assign_after_result.sql` — `assign_guest_opponent` працює і після внесення рахунку, поки не вийшло 72-годинне вікно; після призначення рейтинг обох сторін перераховується.
+
+## Прод-проєкт (ref `iwghettslvobzcckvoth`) — рунбук
+
+Порядок такий; кроки 2–5 робляться в Dashboard, решта — командами.
+
+1. **Міграції.** Уся схема лежить в `supabase/migrations` і застосовується по порядку імен файлів:
+   ```bash
+   npx supabase login                              # або export SUPABASE_ACCESS_TOKEN=...
+   npx supabase link --project-ref iwghettslvobzcckvoth
+   npx supabase db push                            # застосує всі файли й запише їх у schema_migrations
+   ```
+   Бекфіл-міграції (participants, matches.side*, рейтинг) на порожній базі — no-op, демо-даних вони не створюють.
+   `pg_cron` вмикається міграцією `20260827093000`; якщо проєкт не дає створити extension із SQL — увімкнути його в Database → Extensions і повторити push.
+
+2. **Auth → Providers.**
+   - *Email*: увімкнений. Якщо не хочемо підтвердження пошти — вимкнути «Confirm email» (UI обробляє обидва режими).
+   - *Phone*: увімкнути + Twilio (потрібен для верифікації номера на онбордингу). Для тестів — Test numbers.
+   - *Google*: вставити Client ID/Secret з Google Cloud (redirect URI дає сам Supabase). Без ключів кнопка в UI показує «тимчасово недоступний».
+
+3. **Auth → URL Configuration.** Site URL = домен Vercel; у Redirect URLs додати той самий домен і `<домен>/reset-password` (інакше лист скидання пароля веде в нікуди).
+
+4. **Storage.** Бакет `avatars` створює міграція `20260824105205`, окремо робити нічого не треба — перевірити, що він приватний і політики на місці.
+
+5. **Перший адмін.** Після реєстрації свого акаунта:
+   ```sql
+   update public.profiles set role = 'admin'
+   where id = (select id from auth.users where email = '<ваш email>');
+   ```
+
+6. **Ключі у фронт.** `.env.production`: `VITE_SUPABASE_URL=https://iwghettslvobzcckvoth.supabase.co` і `VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key з Settings → API>`. Ті самі значення прописати у Vercel → Project → Settings → Environment Variables (Production), інакше збірка на Vercel піде зі старими.
+
+7. **Перевірка.** `select count(*) from public.participants;` (0), `select * from public.player_ratings limit 1;` (порожньо), Advisors → Security без ERROR, і живий смоук: реєстрація → онбординг → створення турніру → генерація сітки → внесення результату.
