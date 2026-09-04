@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { RatingScaleHint } from '../../components/RatingScaleHint'
 import {
 	Badge,
 	Button,
@@ -287,6 +288,9 @@ export function PlayersPage() {
 						})),
 					]}
 				/>
+				<span className="flex items-center sm:order-last">
+					<RatingScaleHint />
+				</span>
 				<Select
 					aria-label={t('filters.sortBy')}
 					value={sortKey}

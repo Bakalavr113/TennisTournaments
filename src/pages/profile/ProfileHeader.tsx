@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { RatingScaleHint } from '../../components/RatingScaleHint'
 import { Badge, UserIcon } from '../../components/ui'
 import type { Profile } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
@@ -69,23 +70,26 @@ export function ProfileHeader({
 						</span>
 					</div>
 					{(fmtR('singles') || fmtR('doubles')) && (
-						<Link
-							to="/faq#rating"
-							className="glass inline-flex w-fit items-center gap-2.5 rounded-full px-3.5 py-1.5 text-sm shadow-soft transition-colors hover:border-primary/40"
-							title={`${t('rating.chip')} — ${t('rating.how')} (* — ${t('rating.provisional')})`}
-						>
-							<span className="text-text-muted">{t('rating.chip')}</span>
-							{fmtR('singles') && (
-								<span className="text-text-muted">
-									{t('rating.singlesShort')} <b className="text-text">{fmtR('singles')}</b>
-								</span>
-							)}
-							{fmtR('doubles') && (
-								<span className="text-text-muted">
-									{t('rating.doublesShort')} <b className="text-text">{fmtR('doubles')}</b>
-								</span>
-							)}
-						</Link>
+						<span className="inline-flex items-center gap-1.5">
+							<Link
+								to="/faq#rating"
+								className="glass inline-flex w-fit items-center gap-2.5 rounded-full px-3.5 py-1.5 text-sm shadow-soft transition-colors hover:border-primary/40"
+								title={`${t('rating.chip')} — ${t('rating.how')} (* — ${t('rating.provisional')})`}
+							>
+								<span className="text-text-muted">{t('rating.chip')}</span>
+								{fmtR('singles') && (
+									<span className="text-text-muted">
+										{t('rating.singlesShort')} <b className="text-text">{fmtR('singles')}</b>
+									</span>
+								)}
+								{fmtR('doubles') && (
+									<span className="text-text-muted">
+										{t('rating.doublesShort')} <b className="text-text">{fmtR('doubles')}</b>
+									</span>
+								)}
+							</Link>
+							<RatingScaleHint />
+						</span>
 					)}
 				</div>
 			</div>

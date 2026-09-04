@@ -11,6 +11,7 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
+import { RatingScaleHint } from '../../components/RatingScaleHint'
 import { Card, RangePicker } from '../../components/ui'
 import { type DateRange, inRange, type RangeKey, rangeFor } from '../../lib/analytics'
 import { supabase } from '../../lib/supabase'
@@ -64,6 +65,7 @@ export function RatingChartCard({ userId }: { userId: string }) {
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<span className="flex items-center gap-2 text-sm font-medium">
 					{t('rating.chart')}
+					<RatingScaleHint />
 					<Link
 						to="/faq#rating"
 						className="text-xs font-normal text-text-muted underline-offset-2 hover:text-primary hover:underline"
