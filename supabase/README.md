@@ -100,9 +100,9 @@
 
 ## Прод-проєкт (ref `iwghettslvobzcckvoth`) — рунбук
 
-Порядок такий; кроки 2–5 робляться в Dashboard, решта — командами.
+Стан на 2026-09-04: схема, `pg_cron`, бакет `avatars` і перший адмін уже на місці, база порожня (0 турнірів / матчів / участей). Залишилися кроки 2, 3 і 6 — вони робляться в Dashboard та Vercel.
 
-1. **Міграції.** Уся схема лежить в `supabase/migrations` і застосовується по порядку імен файлів:
+1. **Міграції.** ✅ Застосовано. Уся схема лежить в `supabase/migrations`; історичні файли накатані блоками через MCP, а `supabase_migrations.schema_migrations` заповнено версіями всіх 47 файлів — тому наступний `db push` побачить їх як застосовані й накатить лише нові. Для нового проєкта з нуля:
    ```bash
    npx supabase login                              # або export SUPABASE_ACCESS_TOKEN=...
    npx supabase link --project-ref iwghettslvobzcckvoth
@@ -120,12 +120,14 @@
 
 4. **Storage.** Бакет `avatars` створює міграція `20260824105205`, окремо робити нічого не треба — перевірити, що він приватний і політики на місці.
 
-5. **Перший адмін.** Після реєстрації свого акаунта:
+5. **Перший адмін.** ✅ Створений: `admin@example.com`, телефон `+380501234567` (email і телефон підтверджені), `role = 'admin'`, `is_onboarding_finished = false` — тобто перший вхід проведе через онбординг (стать, рівні). Пароль тимчасовий, змінити через «Забули пароль?». Для наступного адміна:
    ```sql
    update public.profiles set role = 'admin'
-   where id = (select id from auth.users where email = '<ваш email>');
+   where id = (select id from auth.users where email = '<email>');
    ```
+   Якщо юзер створюється прямо в SQL, а не через Auth: токен-колонки в `auth.users` (`confirmation_token`, `recovery_token`, `email_change*`, `phone_change*`, `reauthentication_token`) мусять бути `''`, а не NULL — інакше GoTrue віддає 500 на вході з паролем.
 
-6. **Ключі у фронт.** `.env.production`: `VITE_SUPABASE_URL=https://iwghettslvobzcckvoth.supabase.co` і `VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key з Settings → API>`. Ті самі значення прописати у Vercel → Project → Settings → Environment Variables (Production), інакше збірка на Vercel піде зі старими.
+6. **Ключі у фронт.** `.env.production` уже вказує на прод (`https://iwghettslvobzcckvoth.supabase.co` + publishable key). Ті самі значення треба прописати у Vercel → Project → Settings → Environment Variables (Production), інакше збірка на Vercel піде зі старими.
 
 7. **Перевірка.** `select count(*) from public.participants;` (0), `select * from public.player_ratings limit 1;` (порожньо), Advisors → Security без ERROR, і живий смоук: реєстрація → онбординг → створення турніру → генерація сітки → внесення результату.
+   Advisors на 2026-09-04: один ERROR `security_definer_view` на `public_player_names` і WARN-и `authenticated_security_definer_function_executable` на RPC — і те, й інше навмисне (в'юха дає гостям читати імена, RPC самі перевіряють права через `auth.uid()`). Окремо WARN «Leaked Password Protection Disabled» — варто увімкнути в Auth → Policies, коли підключимо реальних юзерів.
