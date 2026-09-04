@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import {
 	CartesianGrid,
 	Line,
@@ -61,7 +62,15 @@ export function RatingChartCard({ userId }: { userId: string }) {
 	return (
 		<Card className="flex flex-col gap-2 p-5">
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<span className="text-sm font-medium">{t('rating.chart')}</span>
+				<span className="flex items-center gap-2 text-sm font-medium">
+					{t('rating.chart')}
+					<Link
+						to="/faq#rating"
+						className="text-xs font-normal text-text-muted underline-offset-2 hover:text-primary hover:underline"
+					>
+						{t('rating.how')}
+					</Link>
+				</span>
 				<RangePicker
 					value={rangeKey}
 					custom={custom}

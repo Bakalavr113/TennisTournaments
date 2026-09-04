@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { Badge, UserIcon } from '../../components/ui'
 import type { Profile } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
@@ -68,9 +69,10 @@ export function ProfileHeader({
 						</span>
 					</div>
 					{(fmtR('singles') || fmtR('doubles')) && (
-						<div
-							className="glass inline-flex w-fit items-center gap-2.5 rounded-full px-3.5 py-1.5 text-sm shadow-soft"
-							title={`${t('rating.chip')} (* — ${t('rating.provisional')})`}
+						<Link
+							to="/faq#rating"
+							className="glass inline-flex w-fit items-center gap-2.5 rounded-full px-3.5 py-1.5 text-sm shadow-soft transition-colors hover:border-primary/40"
+							title={`${t('rating.chip')} — ${t('rating.how')} (* — ${t('rating.provisional')})`}
 						>
 							<span className="text-text-muted">{t('rating.chip')}</span>
 							{fmtR('singles') && (
@@ -83,7 +85,7 @@ export function ProfileHeader({
 									{t('rating.doublesShort')} <b className="text-text">{fmtR('doubles')}</b>
 								</span>
 							)}
-						</div>
+						</Link>
 					)}
 				</div>
 			</div>
