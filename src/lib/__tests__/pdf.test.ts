@@ -2,7 +2,13 @@ import type { Content, ContentTable, TableCell } from 'pdfmake/interfaces'
 import { describe, expect, it } from 'vitest'
 import type { NameMap } from '../../pages/tournaments/Bracket'
 import type { MatchRow } from '../bracket'
-import { buildTournamentDoc, type PdfLabels, type PdfPlayer } from '../pdf'
+import {
+	buildScheduleDoc,
+	buildTournamentDoc,
+	type PdfLabels,
+	type PdfPlayer,
+	type PdfScheduleLabels,
+} from '../pdf'
 
 const L: PdfLabels = {
 	groupWord: 'ГРУПА',
@@ -171,5 +177,67 @@ describe('buildTournamentDoc', () => {
 		expect((grids[0][1][1] as { fillColor?: string }).fillColor).toBeDefined()
 		expect((grids[0][3][2] as { fillColor?: string }).fillColor).toBeDefined()
 		expect((grids[0][1][2] as { fillColor?: string }).fillColor).toBeUndefined()
+	})
+})
+
+const SL: PdfScheduleLabels = {
+	...L,
+	scheduleTitle: 'РОЗКЛАД',
+	timeCol: 'Час',
+	court: (n) => `Корт ${n}`,
+	unscheduled: 'Без часу',
+}
+
+describe('buildScheduleDoc', () => {
+	const timed = (id: string, iso: string, court: number, over: Partial<MatchRow> = {}) =>
+		match({ id, scheduled_at: iso, court, side1_id: 'a', side2_id: 'b', group_no: 1, ...over })
+
+	it('lays the day out as time rows × court columns', () => {
+		const doc = buildScheduleDoc(
+			tournament,
+			[
+				timed('m1', '2026-09-12T06:00:00.000Z', 1),
+				timed('m2', '2026-09-12T06:00:00.000Z', 2, { side1_id: 'c', side2_id: 'd', group_no: 2 }),
+				timed('m3', '2026-09-12T06:45:00.000Z', 1),
+			],
+			names,
+			SL,
+		)
+		const printed = texts(doc.content)
+		expect(printed).toContain('Корт 1')
+		expect(printed).toContain('Корт 2')
+		expect(printed).toContain('A — B')
+		expect(printed).toContain('C — D')
+		// one row per start time, plus the header
+		expect(printed.filter((s) => /^\d\d:\d\d$/.test(s))).toHaveLength(2)
+		expect(printed).toContain('ГРУПА 2')
+	})
+
+	it('labels bracket matches by bracket and round, and lists what has no slot yet', () => {
+		const doc = buildScheduleDoc(
+			tournament,
+			[
+				timed('m1', '2026-09-12T06:00:00.000Z', 1, {
+					stage: 'main',
+					group_no: null,
+					round: 1,
+					next_match_id: 'm2',
+				}),
+				match({
+					id: 'm2',
+					stage: 'main',
+					round: 2,
+					group_no: null,
+					side1_id: 'c',
+					side2_id: 'd',
+				}),
+			],
+			names,
+			SL,
+		)
+		const printed = texts(doc.content)
+		expect(printed.some((s) => s.startsWith('Верхня сітка · '))).toBe(true)
+		expect(printed).toContain('Без часу')
+		expect(printed.join(' ')).toContain('• Верхня сітка · R2/2: C — D')
 	})
 })

@@ -30,7 +30,12 @@ import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
 import { assignGroups, buildGroupMatches, groupStandings } from '../../lib/groups'
 import { useRespondResult } from '../../lib/notifications'
 import { buildSideNames, membersOf, participantOfUser } from '../../lib/participants'
-import { buildTournamentDoc, downloadTournamentPdf } from '../../lib/pdf'
+import {
+	buildScheduleDoc,
+	buildTournamentDoc,
+	downloadTournamentPdf,
+	type PdfScheduleLabels,
+} from '../../lib/pdf'
 import { assignSlots } from '../../lib/schedule'
 import { supabase } from '../../lib/supabase'
 import { Bracket, type NameMap } from './Bracket'
@@ -507,28 +512,41 @@ export function TournamentPage() {
 		downloadWorkbook(wb, `${tournament.title}.xlsx`)
 	}
 
+	const pdfLabels: PdfScheduleLabels = {
+		groupWord: t('pdf.group'),
+		referee: t('pdf.referee'),
+		playerCol: t('pdf.player'),
+		pointsCol: t('pdf.points'),
+		placeCol: t('pdf.place'),
+		byes: t('groups.byes'),
+		upper: t('groups.upper'),
+		lower: t('groups.lower'),
+		placement: (n) => t('bracket.forPlace', { n }),
+		roundLabel: (round, total) => {
+			const key = roundLabelKey(2 ** (total - round))
+			return key === 'of'
+				? t('bracket.roundOf', { n: 2 ** (total - round + 1) })
+				: t(`bracket.${key}`)
+		},
+		walkover: 'w/o',
+		scheduleTitle: t('pdf.scheduleTitle'),
+		timeCol: t('pdf.timeCol'),
+		court: (n) => t('groups.court', { n }),
+		unscheduled: t('pdf.unscheduled'),
+	}
+
 	/** printable sheets: group cross-tables to fill in by hand, then every bracket */
 	const exportPdf = async () => {
 		if (!tournament) return
-		const doc = buildTournamentDoc(tournament, players, matches, names, {
-			groupWord: t('pdf.group'),
-			referee: t('pdf.referee'),
-			playerCol: t('pdf.player'),
-			pointsCol: t('pdf.points'),
-			placeCol: t('pdf.place'),
-			byes: t('groups.byes'),
-			upper: t('groups.upper'),
-			lower: t('groups.lower'),
-			placement: (n) => t('bracket.forPlace', { n }),
-			roundLabel: (round, total) => {
-				const key = roundLabelKey(2 ** (total - round))
-				return key === 'of'
-					? t('bracket.roundOf', { n: 2 ** (total - round + 1) })
-					: t(`bracket.${key}`)
-			},
-			walkover: 'w/o',
-		})
+		const doc = buildTournamentDoc(tournament, players, matches, names, pdfLabels)
 		await downloadTournamentPdf(doc, `${tournament.title}.pdf`)
+	}
+
+	/** the timetable: a row per start time, a column per court */
+	const exportSchedulePdf = async () => {
+		if (!tournament) return
+		const doc = buildScheduleDoc(tournament, matches, names, pdfLabels)
+		await downloadTournamentPdf(doc, `${tournament.title} — ${t('pdf.scheduleTitle')}.pdf`)
 	}
 	const entityCount = isDoubles
 		? pairs.filter((p) => p.members.length === 2 && !p.is_reserve).length
@@ -745,6 +763,14 @@ export function TournamentPage() {
 					redirectAfterDelete
 					extraItems={[
 						{ label: t('adminT.exportPdf'), onClick: () => void exportPdf() },
+						...(hasSchedule
+							? [
+									{
+										label: t('adminT.exportSchedulePdf'),
+										onClick: () => void exportSchedulePdf(),
+									},
+								]
+							: []),
 						{ label: t('adminT.exportXlsx'), onClick: exportXlsx },
 						...(matches.length > 0 && tournament.starts_at
 							? [{ label: t('schedule.recalc'), onClick: () => rescheduleAll.mutate() }]

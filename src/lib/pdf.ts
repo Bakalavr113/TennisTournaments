@@ -334,6 +334,140 @@ export function bracketsOf(matches: MatchRow[], L: PdfLabels): BracketDef[] {
 	return out
 }
 
+export type PdfScheduleLabels = PdfLabels & {
+	scheduleTitle: string
+	timeCol: string
+	court: (n: number) => string
+	unscheduled: string
+}
+
+/** «ГРУПА 2» / «Верхня сітка · 1/4» / «За 3 місце» — where a match sits in the tournament. */
+function stageLabel(match: MatchRow, all: MatchRow[], L: PdfScheduleLabels): string {
+	if (match.stage === 'group') return `${L.groupWord} ${match.group_no ?? ''}`.trim()
+	if (match.placement_from != null) return L.placement(match.placement_from)
+	const bracket = all.filter((m) => m.stage === match.stage && m.placement_from == null)
+	const rounds = Math.max(1, ...bracket.map((m) => m.round ?? 1))
+	const side = match.stage === 'lower' ? L.lower : L.upper
+	return `${side} · ${L.roundLabel(match.round ?? 1, rounds)}`
+}
+
+/**
+ * The timetable to print and pin on the wall: a table per day, one row per start time and
+ * one column per court. Matches still without a slot are listed underneath.
+ */
+export function buildScheduleDoc(
+	tournament: PdfTournament,
+	matches: MatchRow[],
+	names: NameMap,
+	L: PdfScheduleLabels,
+): TDocumentDefinitions {
+	const playable = matches.filter((m) => m.side1_id && m.side2_id && m.status !== 'pending')
+	const timed = playable
+		.filter((m) => m.scheduled_at)
+		.sort(
+			(a, b) =>
+				(a.scheduled_at as string).localeCompare(b.scheduled_at as string) ||
+				(a.court ?? 0) - (b.court ?? 0),
+		)
+	const courts = Array.from(new Set(timed.map((m) => m.court ?? 1))).sort((a, b) => a - b)
+	const days = Array.from(
+		new Set(timed.map((m) => new Date(m.scheduled_at as string).toDateString())),
+	)
+	const fmtTime = (iso: string) =>
+		new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })
+	const fmtDay = (d: string) =>
+		new Date(d).toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
+
+	const cell = (match: MatchRow | undefined): TableCell => {
+		if (!match) return { text: '' }
+		return {
+			stack: [
+				{ text: stageLabel(match, matches, L), fontSize: 6.5, color: '#666666' },
+				{
+					text: `${names[match.side1_id ?? '']?.name ?? '—'} — ${names[match.side2_id ?? '']?.name ?? '—'}`,
+					fontSize: 8.5,
+					margin: [0, 1, 0, 0],
+				},
+			],
+			margin: [4, 4, 4, 4],
+		}
+	}
+
+	const content: Content[] = [
+		{ text: tournament.title, fontSize: 14, bold: true },
+		{
+			text: [L.scheduleTitle, fmtDate(tournament.starts_at), tournament.location]
+				.filter(Boolean)
+				.join(' · '),
+			fontSize: 8,
+			color: '#555555',
+			margin: [0, 2, 0, 10],
+		},
+	]
+
+	for (const day of days) {
+		const ofDay = timed.filter((m) => new Date(m.scheduled_at as string).toDateString() === day)
+		const slots = Array.from(new Set(ofDay.map((m) => m.scheduled_at as string))).sort()
+		if (days.length > 1) {
+			content.push({ text: fmtDay(day), fontSize: 10, bold: true, margin: [0, 6, 0, 4] })
+		}
+		content.push({
+			table: {
+				headerRows: 1,
+				widths: ['auto', ...courts.map(() => '*')],
+				body: [
+					[
+						{ text: L.timeCol, bold: true, fontSize: 8, margin: [4, 4, 4, 4] },
+						...courts.map((c) => ({
+							text: L.court(c),
+							bold: true,
+							fontSize: 8,
+							margin: [4, 4, 4, 4] as [number, number, number, number],
+						})),
+					],
+					...slots.map((slot) => [
+						{
+							text: fmtTime(slot),
+							bold: true,
+							fontSize: 9,
+							margin: [4, 6, 4, 4] as [number, number, number, number],
+						},
+						...courts.map((c) =>
+							cell(ofDay.find((m) => m.scheduled_at === slot && (m.court ?? 1) === c)),
+						),
+					]),
+				],
+			},
+			layout: {
+				hLineWidth: () => 0.5,
+				vLineWidth: () => 0.5,
+				hLineColor: () => '#999999',
+				vLineColor: () => '#999999',
+			},
+		})
+	}
+
+	const rest = playable.filter((m) => !m.scheduled_at)
+	if (rest.length > 0) {
+		content.push({ text: L.unscheduled, fontSize: 9, bold: true, margin: [0, 10, 0, 4] })
+		content.push({
+			stack: rest.map((m) => ({
+				text: `• ${stageLabel(m, matches, L)}: ${names[m.side1_id ?? '']?.name ?? '—'} — ${names[m.side2_id ?? '']?.name ?? '—'}`,
+				fontSize: 8,
+				margin: [0, 1, 0, 0] as [number, number, number, number],
+			})),
+		})
+	}
+
+	return {
+		pageSize: 'A4',
+		pageOrientation: 'portrait',
+		pageMargins: [MARGIN, MARGIN, MARGIN, MARGIN],
+		defaultStyle: { font: 'Roboto', fontSize: 8 },
+		content,
+	}
+}
+
 export function buildTournamentDoc(
 	tournament: PdfTournament,
 	players: PdfPlayer[],
