@@ -31,7 +31,18 @@ export default defineConfig({
 			},
 			workbox: {
 				navigateFallback: '/index.html',
+				// the PDF engine is ~1.8 MB and only admins ever export — keep it out of the
+				// install-time precache and cache it the first time someone actually asks for it
+				globIgnores: ['**/pdfmake-*.js', '**/vfs_fonts-*.js'],
 				runtimeCaching: [
+					{
+						urlPattern: /\/assets\/(pdfmake|vfs_fonts)-[^/]+\.js$/,
+						handler: 'CacheFirst',
+						options: {
+							cacheName: 'pdf-engine',
+							expiration: { maxEntries: 4 },
+						},
+					},
 					// API data is always fetched live; the cache is only a fallback when offline,
 					// so results/registrations never show stale after an update
 					{

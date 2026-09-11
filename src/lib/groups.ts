@@ -1,4 +1,5 @@
 import { type DrawSide, type MatchInsert, type MatchRow, rankOrder } from './bracket'
+import { assignSlots } from './schedule'
 
 /**
  * Snake-distribute ranked players into groups; the first `remainder` (strongest) get a «плюс» (group 0).
@@ -56,13 +57,7 @@ export function buildGroupMatches(
 	groups: Record<number, string[]>,
 	options: ScheduleOptions,
 ): MatchInsert[] {
-	const slotMinutes = options.slotMinutes ?? 60
-	const courts = Math.max(1, options.courts)
-	// slot index → set of busy players, court usage count
-	const busy: Set<string>[] = []
-	const used: number[] = []
 	const matches: MatchInsert[] = []
-
 	const groupNos = Object.keys(groups)
 		.map(Number)
 		.filter((g) => g > 0)
@@ -73,20 +68,6 @@ export function buildGroupMatches(
 	for (let round = 0; round < maxRounds; round++) {
 		for (const { g, rounds } of schedules) {
 			for (const [a, b] of rounds[round] ?? []) {
-				let slot = 0
-				while (true) {
-					busy[slot] ??= new Set()
-					used[slot] ??= 0
-					if (!busy[slot].has(a) && !busy[slot].has(b) && used[slot] < courts) break
-					slot++
-				}
-				busy[slot].add(a)
-				busy[slot].add(b)
-				used[slot] += 1
-				const court = used[slot]
-				const scheduledAt = options.startsAt
-					? new Date(options.startsAt.getTime() + slot * slotMinutes * 60_000).toISOString()
-					: null
 				matches.push({
 					id: crypto.randomUUID(),
 					tournament_id: tournamentId,
@@ -97,11 +78,22 @@ export function buildGroupMatches(
 					side1_id: a,
 					side2_id: b,
 					status: 'scheduled',
-					court,
-					scheduled_at: scheduledAt,
 				})
 			}
 		}
+	}
+
+	// courts (and times, when the tournament has a start) come from the shared timetable pass
+	const slots = assignSlots(matches, {
+		courts: options.courts,
+		startsAt: options.startsAt ?? new Date(0),
+		slotMinutes: options.slotMinutes ?? 60,
+	})
+	const byId = new Map(slots.map((s) => [s.id, s]))
+	for (const m of matches) {
+		const slot = byId.get(m.id as string)
+		m.court = slot?.court ?? null
+		m.scheduled_at = options.startsAt ? (slot?.scheduled_at ?? null) : null
 	}
 	return matches
 }

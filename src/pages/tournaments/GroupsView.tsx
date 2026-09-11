@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Badge, Card, UserIcon } from '../../components/ui'
+import { Badge, Card, ClockIcon, UserIcon } from '../../components/ui'
 import type { MatchRow } from '../../lib/bracket'
 import { groupStandings } from '../../lib/groups'
 import type { NameMap } from './Bracket'
@@ -13,6 +13,7 @@ export function GroupsView({
 	names,
 	myId,
 	onMatchClick,
+	onSchedule,
 	proposals = {},
 }: {
 	players: Player[]
@@ -20,6 +21,8 @@ export function GroupsView({
 	names: NameMap
 	myId?: string
 	onMatchClick?: (match: MatchRow) => void
+	/** admin: set time / court for a single group match */
+	onSchedule?: (match: MatchRow) => void
 	proposals?: ProposalMap
 }) {
 	const { t } = useTranslation()
@@ -134,7 +137,7 @@ export function GroupsView({
 									const clickable = !!onMatchClick && m.status === 'scheduled'
 									const Row = clickable ? 'button' : 'div'
 									return (
-										<li key={m.id}>
+										<li key={m.id} className="relative">
 											<Row
 												type={clickable ? 'button' : undefined}
 												onClick={clickable ? () => onMatchClick?.(m) : undefined}
@@ -178,6 +181,16 @@ export function GroupsView({
 													</span>
 												) : null}
 											</Row>
+											{onSchedule && m.status === 'scheduled' && (
+												<button
+													type="button"
+													onClick={() => onSchedule(m)}
+													title={t('schedule.setTitle')}
+													className="absolute top-1 right-1 rounded-(--radius-sm) p-1 text-text-muted hover:bg-surface-2 hover:text-text"
+												>
+													<ClockIcon size={13} />
+												</button>
+											)}
 										</li>
 									)
 								})}

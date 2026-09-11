@@ -19,8 +19,8 @@ import { useAuth } from '../../lib/auth'
 import {
 	type DrawSide,
 	generateConsolationDraw,
-	generateSingleElimDraw,
 	type MatchRow,
+	nextPow2,
 	placeLadder,
 	prizeCutoff,
 	roundLabelKey,
@@ -30,6 +30,8 @@ import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
 import { assignGroups, buildGroupMatches, groupStandings } from '../../lib/groups'
 import { useRespondResult } from '../../lib/notifications'
 import { buildSideNames, membersOf, participantOfUser } from '../../lib/participants'
+import { buildTournamentDoc, downloadTournamentPdf } from '../../lib/pdf'
+import { assignSlots } from '../../lib/schedule'
 import { supabase } from '../../lib/supabase'
 import { Bracket, type NameMap } from './Bracket'
 import { GroupsView } from './GroupsView'
@@ -149,6 +151,8 @@ export function TournamentPage() {
 	const [confirmStart, setConfirmStart] = useState(false)
 	const [stageTab, setStageTab] = useState<'groups' | 'bracket'>('groups')
 	const [bracketView, setBracketView] = useState<string>('main')
+	/** «проставити орієнтовні години» — off leaves matches without a time, just an order */
+	const [withHours, setWithHours] = useState(true)
 
 	const { data, isLoading } = useTournament(id, !!session)
 	const invalidate = () =>
@@ -202,6 +206,44 @@ export function TournamentPage() {
 			})
 	}
 
+	/**
+	 * Approximate hours for every open match: they show the order of play and the admin
+	 * can move any single match afterwards from its card.
+	 */
+	const writeSchedule = async (all: MatchRow[]) => {
+		const tournament = data?.tournament
+		if (!tournament?.starts_at) return
+		const slots = assignSlots(all, {
+			courts: tournament.courts ?? 1,
+			startsAt: new Date(tournament.starts_at),
+			slotMinutes: SLOT_MINUTES[tournament.sets_to_win] ?? 75,
+		})
+		for (const slot of slots) {
+			const { error } = await supabase
+				.from('matches')
+				.update({ scheduled_at: slot.scheduled_at, court: slot.court })
+				.eq('id', slot.id)
+			if (error) throw error
+		}
+	}
+
+	const rescheduleAll = useMutation({
+		mutationFn: async () => writeSchedule(data?.matches ?? []),
+		onSuccess: invalidate,
+	})
+
+	const clearHours = useMutation({
+		mutationFn: async () => {
+			const { error } = await supabase
+				.from('matches')
+				.update({ scheduled_at: null })
+				.eq('tournament_id', id)
+				.in('status', ['scheduled', 'pending'])
+			if (error) throw error
+		},
+		onSuccess: invalidate,
+	})
+
 	/** classic / consolation: one (or two) brackets straight away */
 	const generateDraw = useMutation({
 		mutationFn: async () => {
@@ -214,6 +256,7 @@ export function TournamentPage() {
 			})
 			const { error: e1 } = await supabase.from('matches').insert(draw)
 			if (e1) throw e1
+			if (withHours) await writeSchedule(draw as MatchRow[])
 			const { error: e2 } = await supabase
 				.from('tournaments')
 				.update({
@@ -249,7 +292,7 @@ export function TournamentPage() {
 			}
 			const matches = buildGroupMatches(id, groups, {
 				courts: tournament.courts ?? 1,
-				startsAt: tournament.starts_at ? new Date(tournament.starts_at) : null,
+				startsAt: withHours && tournament.starts_at ? new Date(tournament.starts_at) : null,
 				slotMinutes: SLOT_MINUTES[tournament.sets_to_win] ?? 75,
 			})
 			const { error: e1 } = await supabase.from('matches').insert(matches)
@@ -292,11 +335,26 @@ export function TournamentPage() {
 					else lower.push(entry)
 				})
 			}
-			const inserts = generateSingleElimDraw(id, upper, { stage: 'main', groupOf })
+			// 1–3 are always contested (3rd-place match); «всі місця» adds 5th, 9th, … — as in the classic draw
+			const allPlaces = placementOn(data?.tournament as Tournament)
+			const inserts = generateConsolationDraw(id, upper, {
+				stage: 'main',
+				groupOf,
+				depth: allPlaces ? Number.POSITIVE_INFINITY : 1,
+			})
 			if (lower.length >= 2)
-				inserts.push(...generateSingleElimDraw(id, lower, { stage: 'lower', groupOf }))
+				inserts.push(
+					...generateConsolationDraw(id, lower, {
+						stage: 'lower',
+						groupOf,
+						// the lower bracket plays for places after the upper one (upper of 8 → lower from 9)
+						placeOffset: nextPow2(Math.max(upper.length, 2)),
+						depth: allPlaces ? Number.POSITIVE_INFINITY : 0,
+					}),
+				)
 			const { error } = await supabase.from('matches').insert(inserts)
 			if (error) throw error
+			if (withHours) await writeSchedule([...(data?.matches ?? []), ...(inserts as MatchRow[])])
 		},
 		onSuccess: async () => {
 			setStageTab('bracket')
@@ -448,6 +506,30 @@ export function TournamentPage() {
 		})
 		downloadWorkbook(wb, `${tournament.title}.xlsx`)
 	}
+
+	/** printable sheets: group cross-tables to fill in by hand, then every bracket */
+	const exportPdf = async () => {
+		if (!tournament) return
+		const doc = buildTournamentDoc(tournament, players, matches, names, {
+			groupWord: t('pdf.group'),
+			referee: t('pdf.referee'),
+			playerCol: t('pdf.player'),
+			pointsCol: t('pdf.points'),
+			placeCol: t('pdf.place'),
+			byes: t('groups.byes'),
+			upper: t('groups.upper'),
+			lower: t('groups.lower'),
+			placement: (n) => t('bracket.forPlace', { n }),
+			roundLabel: (round, total) => {
+				const key = roundLabelKey(2 ** (total - round))
+				return key === 'of'
+					? t('bracket.roundOf', { n: 2 ** (total - round + 1) })
+					: t(`bracket.${key}`)
+			},
+			walkover: 'w/o',
+		})
+		await downloadTournamentPdf(doc, `${tournament.title}.pdf`)
+	}
 	const entityCount = isDoubles
 		? pairs.filter((p) => p.members.length === 2 && !p.is_reserve).length
 		: mainParticipants.length
@@ -572,7 +654,7 @@ export function TournamentPage() {
 	)
 	const scheduleSection = (
 		<ScheduleView
-			matches={bracketMatches}
+			matches={matches}
 			names={names}
 			myId={myParticipantId}
 			isAdmin={isAdmin}
@@ -661,7 +743,16 @@ export function TournamentPage() {
 				<TournamentAdminMenu
 					tournament={tournament}
 					redirectAfterDelete
-					extraItems={[{ label: t('adminT.exportXlsx'), onClick: exportXlsx }]}
+					extraItems={[
+						{ label: t('adminT.exportPdf'), onClick: () => void exportPdf() },
+						{ label: t('adminT.exportXlsx'), onClick: exportXlsx },
+						...(matches.length > 0 && tournament.starts_at
+							? [{ label: t('schedule.recalc'), onClick: () => rescheduleAll.mutate() }]
+							: []),
+						...(hasSchedule && !multiDay
+							? [{ label: t('schedule.clearHours'), onClick: () => clearHours.mutate() }]
+							: []),
+					]}
 				/>
 			</div>
 
@@ -846,6 +937,7 @@ export function TournamentPage() {
 									names={names}
 									myId={myParticipantId}
 									onMatchClick={onMatchClick}
+									onSchedule={onSchedule}
 									proposals={proposals}
 								/>
 							) : bracketMatches.length > 0 ? (
@@ -972,9 +1064,27 @@ export function TournamentPage() {
 					</>
 				}
 			>
-				{t(isGroups ? 'tournament.startConfirmGroups' : 'tournament.startConfirmDraw', {
-					n: entityCount,
-				})}
+				<div className="flex flex-col gap-3">
+					<p>
+						{t(isGroups ? 'tournament.startConfirmGroups' : 'tournament.startConfirmDraw', {
+							n: entityCount,
+						})}
+					</p>
+					{tournament.starts_at && (
+						<label className="flex items-start gap-2 text-sm">
+							<input
+								type="checkbox"
+								className="mt-1"
+								checked={withHours}
+								onChange={(e) => setWithHours(e.target.checked)}
+							/>
+							<span>
+								{t('schedule.withHours')}
+								<span className="block text-xs text-text-muted">{t('schedule.withHoursHint')}</span>
+							</span>
+						</label>
+					)}
+				</div>
 			</Modal>
 
 			<Modal
