@@ -52,6 +52,12 @@ import { formatLabelKey, statusTone } from './TournamentCard'
 
 const SLOT_MINUTES: Record<number, number> = { 1: 45, 2: 75, 3: 120 }
 
+/**
+ * Results are entered by the admin only. The propose → confirm flow between players stays in the
+ * code (and in the RPC) — flip this to re-open it once the club is ready to let players score.
+ */
+const RESULTS_ADMIN_ONLY = true
+
 function useTournament(id: string, withLevels: boolean) {
 	return useQuery({
 		queryKey: ['tournaments', 'detail', id, withLevels],
@@ -565,9 +571,14 @@ export function TournamentPage() {
 		tournament.status === 'active' &&
 		m.status === 'scheduled' &&
 		(isAdmin ||
-			(!!myParticipantId && (m.side1_id === myParticipantId || m.side2_id === myParticipantId)))
+			(!RESULTS_ADMIN_ONLY &&
+				!!myParticipantId &&
+				(m.side1_id === myParticipantId || m.side2_id === myParticipantId)))
+	const canEnterAny = isAdmin || !RESULTS_ADMIN_ONLY
 	const onMatchClick =
-		tournament.status === 'active' ? (m: MatchRow) => canEnter(m) && setResultMatch(m) : undefined
+		tournament.status === 'active' && canEnterAny
+			? (m: MatchRow) => canEnter(m) && setResultMatch(m)
+			: undefined
 	const onSchedule = isAdmin && tournament.status === 'active' ? setScheduleMatch : undefined
 	const myProposal = myNextMatchProposal(matches, proposals, myParticipantId)
 	const myNextMatch = myParticipantId
@@ -869,11 +880,11 @@ export function TournamentPage() {
 								)}
 							</div>
 						)
-					) : (
+					) : canEnterAny ? (
 						<Button size="sm" onClick={() => setResultMatch(myNextMatch)}>
 							{isAdmin ? t('admin.enterResult') : t('result.propose')}
 						</Button>
-					)}
+					) : null}
 					{!contact && !tournament.starts_at && (
 						<Button
 							size="sm"
