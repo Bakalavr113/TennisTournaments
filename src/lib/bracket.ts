@@ -99,6 +99,75 @@ export type DrawOptions = {
 	groupOf?: Record<string, number | null | undefined>
 }
 
+/** Tier of a place in the seeding order: 1, 2, [3–4], [5–8], [9–16] … — positions inside are a lot. */
+const tierOf = (index: number) => (index < 2 ? index : Math.floor(Math.log2(index)) + 1)
+
+/**
+ * How badly a slot layout breaks the two group rules, worst first:
+ * meeting a group-mate in round 1 (10) and sharing a half with one (1) — sharing a half means
+ * the two could meet in the semi-final, when they should only be able to meet in the final.
+ */
+function groupPenalty(slots: (string | null)[], groupOf: NonNullable<DrawOptions['groupOf']>) {
+	const g = (id: string | null) => (id ? (groupOf[id] ?? null) : null)
+	let penalty = 0
+	for (let i = 0; i < slots.length; i += 2) {
+		if (slots[i] && slots[i + 1] && g(slots[i]) !== null && g(slots[i]) === g(slots[i + 1])) {
+			penalty += 10
+		}
+	}
+	const half = slots.length / 2
+	const seen: Record<string, number[]> = {}
+	slots.forEach((id, slot) => {
+		const group = g(id)
+		if (group === null) return
+		const key = String(group)
+		seen[key] = [...(seen[key] ?? []), slot < half ? 0 : 1]
+	})
+	for (const halves of Object.values(seen)) {
+		const top = halves.filter((h) => h === 0).length
+		penalty += Math.max(0, top - 1) + Math.max(0, halves.length - top - 1)
+	}
+	return penalty
+}
+
+/**
+ * Spread each group across the two halves, so players out of the same group can only meet again
+ * in the final. Only players of the same seeding tier are exchanged — inside a tier the position
+ * is drawn by lot anyway (ITF), so this is just a lot that also respects the group rule. A layout
+ * is only accepted when it is strictly better, so an impossible field simply keeps what it had.
+ */
+function separateGroupsAcrossHalves(
+	slots: (string | null)[],
+	ranked: DrawSide[],
+	groupOf: NonNullable<DrawOptions['groupOf']>,
+) {
+	const tier = new Map(ranked.map((p, i) => [p.id, tierOf(i)]))
+	const pairs: [number, number][] = []
+	for (let i = 0; i < slots.length; i++) {
+		for (let j = i + 1; j < slots.length; j++) pairs.push([i, j])
+	}
+	for (let pass = 0; pass < 4; pass++) {
+		let penalty = groupPenalty(slots, groupOf)
+		if (penalty === 0) return
+		let improved = false
+		for (const [i, j] of shuffle(pairs)) {
+			const a = slots[i]
+			const b = slots[j]
+			if (!a || !b || tier.get(a) !== tier.get(b)) continue
+			;[slots[i], slots[j]] = [b, a]
+			const next = groupPenalty(slots, groupOf)
+			if (next < penalty) {
+				penalty = next
+				improved = true
+				if (penalty === 0) return
+			} else {
+				;[slots[i], slots[j]] = [a, b] // no better — put them back
+			}
+		}
+		if (!improved) return
+	}
+}
+
 export function generateSingleElimDraw(
 	tournamentId: string,
 	players: DrawSide[],
@@ -130,6 +199,7 @@ export function generateSingleElimDraw(
 				}
 			}
 		}
+		separateGroupsAcrossHalves(slots, ranked, options.groupOf)
 	}
 
 	// pre-generate ids so next_match_id links can be set in one insert

@@ -98,6 +98,34 @@ describe('generateSingleElimDraw', () => {
 		}
 	})
 
+	it('puts the two who came out of a group in opposite halves, so they can only meet in the final', () => {
+		const groupOf: Record<string, number> = {}
+		const ps = players(8, 0, (i) => (i % 2) + 1) // winners level 1, runners-up level 2
+		ps.forEach((p, i) => {
+			groupOf[p.id] = Math.floor(i / 2) + 1
+		})
+		const shapes = new Set<string>()
+		for (let k = 0; k < 60; k++) {
+			const r1 = (generateSingleElimDraw('T', ps, { groupOf }) as M[])
+				.filter((m) => m.round === 1)
+				.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+			const halves = [r1.slice(0, 2), r1.slice(2)].map((half) =>
+				half.flatMap((m) => [m.side1_id, m.side2_id] as string[]),
+			)
+			for (const half of halves) {
+				const groups = half.map((id) => groupOf[id])
+				expect(new Set(groups).size, 'one player per group in each half').toBe(4)
+			}
+			// the winner of a group always plays a runner-up, never another winner
+			for (const m of r1) {
+				const levels = [m.side1_id, m.side2_id].map((id) => ps.find((p) => p.id === id)?.level)
+				expect(levels[0]).not.toBe(levels[1])
+			}
+			shapes.add(r1.map((m) => [m.side1_id, m.side2_id].sort().join('-')).join(' '))
+		}
+		expect(shapes.size, 'the lot still moves').toBeGreaterThan(5)
+	})
+
 	it('keeps same-group players apart in round 1 when asked', () => {
 		const groupOf: Record<string, number> = {}
 		const ps = players(8, 0, (i) => (i % 2) + 1) // winners level 1, runners-up level 2
