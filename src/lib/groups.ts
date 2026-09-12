@@ -98,7 +98,11 @@ export function buildGroupMatches(
 	return matches
 }
 
-/** Parse "6:4 3:6 10-7" (winner's perspective) → sets & games for [winner, loser]. */
+/**
+ * Parse "6:4 3:6 10-7" → sets & games for [side1, side2].
+ * A score is always stored the way it is entered — from **side 1's** point of view, the same
+ * convention `private.score_games` reads in SQL — so the loser's row may well read "1:6".
+ */
 export function parseScore(score: string | null | undefined) {
 	const result = { sets: [0, 0], games: [0, 0] }
 	if (!score) return result
@@ -161,19 +165,21 @@ export function groupStandings(ids: string[], matches: MatchRow[]): Standing[] {
 		const winner = m.winner_side_id as string
 		const loser = m.side1_id === winner ? m.side2_id : m.side1_id
 		if (!loser || !table[winner] || !table[loser]) continue
+		// the score reads side1:side2, which is not the same as winner:loser — «1:6» is a win for side 2
 		const { sets, games } = parseScore(m.score)
+		const [first, second] = m.side1_id === winner ? [winner, loser] : [loser, winner]
 		table[winner].played += 1
 		table[loser].played += 1
 		table[winner].wins += 1
 		table[loser].losses += 1
-		table[winner].setsWon += sets[0]
-		table[winner].setsLost += sets[1]
-		table[loser].setsWon += sets[1]
-		table[loser].setsLost += sets[0]
-		table[winner].gamesWon += games[0]
-		table[winner].gamesLost += games[1]
-		table[loser].gamesWon += games[1]
-		table[loser].gamesLost += games[0]
+		table[first].setsWon += sets[0]
+		table[first].setsLost += sets[1]
+		table[second].setsWon += sets[1]
+		table[second].setsLost += sets[0]
+		table[first].gamesWon += games[0]
+		table[first].gamesLost += games[1]
+		table[second].gamesWon += games[1]
+		table[second].gamesLost += games[0]
 	}
 	for (const row of Object.values(table)) {
 		row.setDiff = row.setsWon - row.setsLost

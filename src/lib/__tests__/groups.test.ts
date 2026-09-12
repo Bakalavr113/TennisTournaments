@@ -101,7 +101,7 @@ describe('buildGroupMatches (scheduler)', () => {
 })
 
 describe('parseScore', () => {
-	it('reads sets and games from the winner perspective, incl. tiebreak detail', () => {
+	it('reads sets and games as side1:side2, incl. tiebreak detail', () => {
 		expect(parseScore('6:4 3:6 10-7')).toEqual({ sets: [2, 1], games: [19, 17] })
 		expect(parseScore('7:6(7-4) 6:4')).toEqual({ sets: [2, 0], games: [13, 10] })
 		expect(parseScore(null)).toEqual({ sets: [0, 0], games: [0, 0] })
@@ -111,17 +111,17 @@ describe('parseScore', () => {
 describe('groupStandings — ITF tie-break', () => {
 	it('two tied → head-to-head', () => {
 		const ms = [
-			match('A', 'B', 'B', '6:4 6:4'),
+			match('A', 'B', 'B', '4:6 4:6'),
 			match('A', 'C', 'A', '6:0 6:0'),
-			match('B', 'C', 'C', '6:0 6:0'),
+			match('B', 'C', 'C', '0:6 0:6'),
 		]
 		// A 1 win, B 1 win, C 1 win → three-way, so use a clean two-way instead:
 		const ms2 = [
-			match('A', 'B', 'B', '6:4 6:4'),
+			match('A', 'B', 'B', '4:6 4:6'),
 			match('A', 'C', 'A', '6:0 6:0'),
 			match('B', 'C', 'B', '6:0 6:0'),
 			match('A', 'D', 'A', '6:1 6:1'),
-			match('B', 'D', 'D', '6:1 6:1'),
+			match('B', 'D', 'D', '1:6 1:6'),
 			match('C', 'D', 'C', '6:1 6:1'),
 		]
 		// A: 2 wins, B: 2 wins (beat A), C: 1, D: 1 → B above A by head-to-head; C vs D: C beat D
@@ -139,6 +139,15 @@ describe('groupStandings — ITF tie-break', () => {
 		// sets: all 2 won / 2 lost → games: A 12+0 : 8+12 = 12:20, B 12+8 : 12+8 = 20:20, C 12+8 : 0+12 = 20:12
 		expect(groupStandings(['A', 'B', 'C'], ms).map((r) => r.id)).toEqual(['C', 'B', 'A'])
 	})
+	it('counts the score as side1:side2, not as winner:loser', () => {
+		// side 1 lost 1:6 — the set and the games belong to side 2
+		const st = groupStandings(['A', 'B'], [match('A', 'B', 'B', '1:6')])
+		const a = st.find((r) => r.id === 'A') as (typeof st)[number]
+		const b = st.find((r) => r.id === 'B') as (typeof st)[number]
+		expect([b.wins, b.setsWon, b.setsLost, b.gamesWon, b.gamesLost]).toEqual([1, 1, 0, 6, 1])
+		expect([a.wins, a.setsWon, a.setsLost, a.gamesWon, a.gamesLost]).toEqual([0, 0, 1, 1, 6])
+	})
+
 	it('walkovers without a score still count as wins', () => {
 		const ms = [{ ...match('A', 'B', 'A', ''), score: null, status: 'walkover' } as MatchRow]
 		const st = groupStandings(['A', 'B'], ms)

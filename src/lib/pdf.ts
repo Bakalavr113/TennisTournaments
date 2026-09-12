@@ -51,7 +51,8 @@ const fmtDate = (iso: string | null) =>
 function setsFor(match: MatchRow, side: string): string[] {
 	if (match.status === 'walkover') return ['w/o']
 	if (!match.score) return []
-	const flip = match.winner_side_id ? match.winner_side_id !== side : match.side1_id !== side
+	// a score is stored side1:side2, so it only needs flipping for side 2
+	const flip = match.side1_id !== side
 	return match.score
 		.trim()
 		.split(/\s+/)

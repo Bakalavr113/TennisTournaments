@@ -55,6 +55,26 @@ const names: NameMap = Object.fromEntries(
 
 const tournament = { title: 'Кубок', starts_at: null, location: null }
 
+/** the cross-table bodies in the document, in print order */
+function grids(content: Content | Content[]): TableCell[][][] {
+	const out: TableCell[][][] = []
+	const walk = (node: unknown): void => {
+		if (Array.isArray(node)) {
+			node.forEach(walk)
+			return
+		}
+		if (!node || typeof node !== 'object') return
+		const n = node as Record<string, unknown>
+		const table = (n as unknown as ContentTable).table
+		if (table?.body && (table.widths?.length ?? 0) > 3) out.push(table.body)
+		for (const key of ['stack', 'columns', 'body', 'table', 'content']) {
+			if (n[key]) walk(n[key])
+		}
+	}
+	walk(content)
+	return out
+}
+
 /** flatten the doc into the text it prints, so assertions don't depend on the layout tree */
 function texts(content: Content | Content[]): string[] {
 	const out: string[] = []
@@ -113,6 +133,30 @@ describe('buildTournamentDoc', () => {
 		expect(printed).toContain('4:6') // loser's row, mirrored
 		expect(printed).toContain('3:6')
 		expect(printed).toContain('6:3')
+	})
+
+	it('keeps the score side1:side2 when side 1 is the one who lost', () => {
+		const doc = buildTournamentDoc(
+			tournament,
+			[player('a', 1), player('b', 1)],
+			[
+				match({
+					id: 'm1',
+					group_no: 1,
+					side1_id: 'a',
+					side2_id: 'b',
+					winner_side_id: 'b',
+					score: '1:6',
+					status: 'finished',
+				}),
+			],
+			names,
+			L,
+		)
+		// row 1 = A (side 1, who lost), its column 2 is B; row 3 = B, its column 1 is A
+		const body = grids(doc.content)[0]
+		expect((body[1][2] as { text?: string }).text).toBe('1:6')
+		expect((body[3][1] as { text?: string }).text).toBe('6:1')
 	})
 
 	it('gives each bracket a page heading and puts the entrants on the first column', () => {
