@@ -60,3 +60,23 @@ export function fillableSlots(matches: MatchRow[], groupIds: Record<number, stri
 	}
 	return out
 }
+
+/**
+ * Has anyone come out of a group yet? True as soon as one place that advances can no longer
+ * change — the moment the draw becomes worth making, even with the rest still being played for.
+ */
+export function hasQualifier(
+	groupIds: Record<number, string[]>,
+	matches: MatchRow[],
+	advancePerGroup = 2,
+): boolean {
+	const groupMatches = matches.filter((m) => m.stage === 'group')
+	return Object.entries(groupIds).some(([g, ids]) =>
+		decidedOrder(
+			ids,
+			groupMatches.filter((m) => m.group_no === Number(g)),
+		)
+			.slice(0, advancePerGroup)
+			.some(Boolean),
+	)
+}

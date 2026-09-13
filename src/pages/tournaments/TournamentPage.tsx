@@ -25,7 +25,7 @@ import {
 	prizeCutoff,
 	roundLabelKey,
 } from '../../lib/bracket'
-import { fillableSlots, isSlotKey, slotKey } from '../../lib/bracketSlots'
+import { fillableSlots, hasQualifier, isSlotKey, slotKey } from '../../lib/bracketSlots'
 import { downloadIcs, googleCalendarUrl } from '../../lib/calendar'
 import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
 import { assignGroups, buildGroupMatches, decidedOrder } from '../../lib/groups'
@@ -59,6 +59,9 @@ const SLOT_MINUTES: Record<number, number> = { 1: 45, 2: 75, 3: 120 }
  * code (and in the RPC) — flip this to re-open it once the club is ready to let players score.
  */
 const RESULTS_ADMIN_ONLY = true
+
+/** the draw cannot be made yet: a «плюс» would be handed to a place still being played for */
+const BYE_WAITS = 'bye-waits-for-groups'
 
 function useTournament(id: string, withLevels: boolean) {
 	return useQuery({
@@ -348,9 +351,20 @@ export function TournamentPage() {
 
 	/** groups format, step 2 */
 	const generateBrackets = useMutation({
-		mutationFn: async () => {
+		mutationFn: async (options: { onlyOnceSomeoneIsThrough?: boolean } = {}) => {
 			const parts = (data?.participants ?? []).filter((p) => !p.is_reserve)
-			const groupMatches = (data?.matches ?? []).filter((m) => m.stage === 'group')
+			const fresh = await freshMatches()
+			// two results landing together must not draw the bracket twice
+			if (fresh.some((m) => m.stage !== 'group')) return
+			const groupMatches = fresh.filter((m) => m.stage === 'group')
+			if (options.onlyOnceSomeoneIsThrough) {
+				const byGroup: Record<number, string[]> = {}
+				for (const p of parts) {
+					if (!p.group_no || p.group_no < 1) continue
+					byGroup[p.group_no] = [...(byGroup[p.group_no] ?? []), p.id]
+				}
+				if (!hasQualifier(byGroup, groupMatches)) return
+			}
 			const entities = drawEntities()
 			const groupOf: Record<string, number | null> = Object.fromEntries(
 				parts.map((p) => [p.id, p.group_no]),
@@ -394,7 +408,7 @@ export function TournamentPage() {
 				)
 			// a bye handed to a place that is still in play would advance a name nobody knows yet
 			if (inserts.some((m) => m.status === 'walkover' && isSlotKey(m.winner_side_id))) {
-				throw new Error('bracket needs the groups that carry a bye to finish first')
+				throw new Error(BYE_WAITS)
 			}
 			const rows = inserts.map((m) => ({
 				...m,
@@ -406,7 +420,7 @@ export function TournamentPage() {
 			}))
 			const { error } = await supabase.from('matches').insert(rows)
 			if (error) throw error
-			if (withHours) await writeSchedule([...(data?.matches ?? []), ...(rows as MatchRow[])])
+			if (withHours) await writeSchedule([...fresh, ...(rows as MatchRow[])])
 		},
 		onSuccess: async () => {
 			setStageTab('bracket')
@@ -1063,13 +1077,17 @@ export function TournamentPage() {
 									{canBuildBrackets && (
 										<Button
 											loading={generateBrackets.isPending}
-											onClick={() => generateBrackets.mutate()}
+											onClick={() => generateBrackets.mutate({})}
 										>
 											{t('groups.generateBrackets')}
 										</Button>
 									)}
 									{generateBrackets.isError && (
-										<span className="text-xs text-danger">{t('common.error')}</span>
+										<span className="text-xs text-danger">
+											{generateBrackets.error.message === BYE_WAITS
+												? t('groups.byeWaits')
+												: t('common.error')}
+										</span>
 									)}
 								</div>
 							)}
@@ -1077,7 +1095,7 @@ export function TournamentPage() {
 								<div className="flex justify-end">
 									<Button
 										loading={generateBrackets.isPending}
-										onClick={() => generateBrackets.mutate()}
+										onClick={() => generateBrackets.mutate({})}
 									>
 										{t('groups.generateBrackets')}
 									</Button>
@@ -1233,9 +1251,20 @@ export function TournamentPage() {
 					setsToWin={tournament.sets_to_win}
 					onClose={() => setResultMatch(null)}
 					onSaved={async () => {
-						// a group result can settle a place the bracket was waiting for
-						if (isGroups && bracketMatches.length > 0) await fillSlots.mutateAsync()
-						// and a finished match frees a court — pull the rest of the day up into it
+						if (isGroups && isAdmin) {
+							// the draw is made the moment the first pair is through, and every result
+							// after that hands its place to the slot that was waiting for it
+							if (bracketMatches.length === 0) {
+								await generateBrackets
+									.mutateAsync({ onlyOnceSomeoneIsThrough: true })
+									.catch((e: Error) => {
+										if (e.message !== BYE_WAITS) throw e // a «плюс» still has no owner — try again later
+									})
+							} else {
+								await fillSlots.mutateAsync()
+							}
+						}
+						// a finished match frees a court — pull the rest of the day up into it
 						if (tournament.starts_at) optimise.mutate(undefined)
 					}}
 					mode={isAdmin ? 'submit' : 'propose'}

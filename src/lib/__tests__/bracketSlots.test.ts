@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MatchRow } from '../bracket'
-import { fillableSlots, isSlotKey, parseSlotKey, slotKey } from '../bracketSlots'
+import { fillableSlots, hasQualifier, isSlotKey, parseSlotKey, slotKey } from '../bracketSlots'
 
 const group = (over: Partial<MatchRow> & { id: string }): MatchRow =>
 	({
@@ -80,5 +80,38 @@ describe('fillableSlots', () => {
 	it('leaves alone a slot that is already filled, and group matches', () => {
 		const filled = slot({ id: 'qf1', side1_id: 'A', side2_id: 'B', status: 'scheduled' })
 		expect(fillableSlots([...groupOne, filled], ids)).toEqual([])
+	})
+})
+
+describe('hasQualifier', () => {
+	const played = (a: string, b: string, w: string) =>
+		group({ id: `${a}${b}`, group_no: 1, side1_id: a, side2_id: b, winner_side_id: w })
+	const open = (a: string, b: string) =>
+		group({
+			id: `${a}${b}`,
+			group_no: 1,
+			side1_id: a,
+			side2_id: b,
+			status: 'scheduled',
+			score: null,
+		})
+	const ids = { 1: ['A', 'B', 'C'] }
+
+	it('is false while every place that advances can still change', () => {
+		expect(hasQualifier(ids, [open('A', 'B'), open('A', 'C'), open('B', 'C')])).toBe(false)
+	})
+
+	it('is true once a pair can no longer be caught', () => {
+		// A won both of its matches — 1st place is theirs whatever B and C do
+		expect(hasQualifier(ids, [played('A', 'B', 'A'), played('A', 'C', 'A'), open('B', 'C')])).toBe(
+			true,
+		)
+	})
+
+	it('ignores a place that is settled but does not advance', () => {
+		// A lost both — last place is settled, but nobody has come out of the group yet
+		expect(
+			hasQualifier(ids, [played('A', 'B', 'B'), played('A', 'C', 'C'), open('B', 'C')], 2),
+		).toBe(false)
 	})
 })
