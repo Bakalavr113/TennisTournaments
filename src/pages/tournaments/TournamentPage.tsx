@@ -60,7 +60,11 @@ const SLOT_MINUTES: Record<number, number> = { 1: 45, 2: 75, 3: 120 }
  */
 const RESULTS_ADMIN_ONLY = true
 
-/** the draw cannot be made yet: a «плюс» would be handed to a place still being played for */
+/**
+ * The draw cannot be made yet. Only when the bracket is bigger than the field: the strongest
+ * would skip round 1, and the place they skip it from is still being played for. Nothing to do
+ * with handing a settled first place its slot — that is the ordinary case and works.
+ */
 const BYE_WAITS = 'bye-waits-for-groups'
 
 function useTournament(id: string, withLevels: boolean) {
@@ -406,7 +410,7 @@ export function TournamentPage() {
 						depth: allPlaces ? Number.POSITIVE_INFINITY : 0,
 					}),
 				)
-			// a bye handed to a place that is still in play would advance a name nobody knows yet
+			// skipping round 1 from a place still being played for would advance a name nobody knows
 			if (inserts.some((m) => m.status === 'walkover' && isSlotKey(m.winner_side_id))) {
 				throw new Error(BYE_WAITS)
 			}
@@ -1258,7 +1262,8 @@ export function TournamentPage() {
 								await generateBrackets
 									.mutateAsync({ onlyOnceSomeoneIsThrough: true })
 									.catch((e: Error) => {
-										if (e.message !== BYE_WAITS) throw e // a «плюс» still has no owner — try again later
+										// the free round-1 slot has no owner yet — draw it after those groups finish
+										if (e.message !== BYE_WAITS) throw e
 									})
 							} else {
 								await fillSlots.mutateAsync()
