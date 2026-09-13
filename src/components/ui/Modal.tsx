@@ -8,9 +8,11 @@ export type ModalProps = {
 	children: ReactNode
 	/** action buttons row */
 	footer?: ReactNode
+	/** roomier dialog — for tables and other content a phone-width column would squash */
+	wide?: boolean
 }
 
-export function Modal({ open, onClose, title, children, footer }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, wide }: ModalProps) {
 	useEffect(() => {
 		if (!open) return
 		const onKey = (e: KeyboardEvent) => {
@@ -37,7 +39,9 @@ export function Modal({ open, onClose, title, children, footer }: ModalProps) {
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
-				className="glass-strong relative flex max-h-[85dvh] w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-(--radius-lg) p-6 shadow-xl"
+				className={`glass-strong relative flex max-h-[85dvh] w-full flex-col gap-4 overflow-y-auto rounded-(--radius-lg) shadow-xl ${
+					wide ? 'max-w-3xl p-4' : 'max-w-sm p-6'
+				}`}
 			>
 				<h3 className="text-base font-semibold text-text">{title}</h3>
 				<div className="text-sm text-text-muted">{children}</div>

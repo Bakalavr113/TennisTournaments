@@ -45,6 +45,7 @@ import { buildPairs, PairsPanel } from './PairsPanel'
 import { type Participant, ParticipantsPanel } from './ParticipantsPanel'
 import { Podium } from './Podium'
 import { ResultModal } from './ResultModal'
+import { ScheduleGrid } from './ScheduleGrid'
 import { ScheduleModal } from './ScheduleModal'
 import { ScheduleView } from './ScheduleView'
 import { TournamentAdminMenu } from './TournamentAdminMenu'
@@ -160,6 +161,7 @@ export function TournamentPage() {
 	const [contact, setContact] = useState<{ name: string; phone: string } | null>(null)
 	const [confirmRegenerate, setConfirmRegenerate] = useState(false)
 	const [confirmStart, setConfirmStart] = useState(false)
+	const [showGrid, setShowGrid] = useState(false)
 	const [stageTab, setStageTab] = useState<'groups' | 'bracket'>('groups')
 	const [bracketView, setBracketView] = useState<string>('main')
 	/** «проставити орієнтовні години» — off leaves matches without a time, just an order */
@@ -753,6 +755,17 @@ export function TournamentPage() {
 						)}
 					</div>
 				</div>
+				{hasSchedule && (
+					<Button
+						size="sm"
+						variant="secondary"
+						onClick={() => setShowGrid(true)}
+						title={t('schedule.gridTitle')}
+					>
+						<ClockIcon size={16} />
+						{t('schedule.gridTab')}
+					</Button>
+				)}
 				{calendarEvent && (
 					<DropdownMenu
 						ariaLabel={t('tournament.addToCalendar')}
@@ -1165,6 +1178,14 @@ export function TournamentPage() {
 					onClose={() => setScheduleMatch(null)}
 				/>
 			)}
+			<Modal
+				open={showGrid}
+				onClose={() => setShowGrid(false)}
+				title={t('schedule.gridTitle')}
+				wide
+			>
+				<ScheduleGrid matches={matches} names={names} myId={myParticipantId} />
+			</Modal>
 		</section>
 	)
 }

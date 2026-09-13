@@ -2,6 +2,7 @@ import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interface
 import type { NameMap } from '../pages/tournaments/Bracket'
 import type { MatchRow } from './bracket'
 import { groupStandings } from './groups'
+import { stageLabelOf } from './matchLabel'
 
 /**
  * Printable tournament sheets: the group cross-tables the referee fills in by hand,
@@ -342,16 +343,6 @@ export type PdfScheduleLabels = PdfLabels & {
 	unscheduled: string
 }
 
-/** «ГРУПА 2» / «Верхня сітка · 1/4» / «За 3 місце» — where a match sits in the tournament. */
-function stageLabel(match: MatchRow, all: MatchRow[], L: PdfScheduleLabels): string {
-	if (match.stage === 'group') return `${L.groupWord} ${match.group_no ?? ''}`.trim()
-	if (match.placement_from != null) return L.placement(match.placement_from)
-	const bracket = all.filter((m) => m.stage === match.stage && m.placement_from == null)
-	const rounds = Math.max(1, ...bracket.map((m) => m.round ?? 1))
-	const side = match.stage === 'lower' ? L.lower : L.upper
-	return `${side} · ${L.roundLabel(match.round ?? 1, rounds)}`
-}
-
 /**
  * The timetable to print and pin on the wall: a table per day, one row per start time and
  * one column per court. Matches still without a slot are listed underneath.
@@ -383,7 +374,7 @@ export function buildScheduleDoc(
 		if (!match) return { text: '' }
 		return {
 			stack: [
-				{ text: stageLabel(match, matches, L), fontSize: 6.5, color: '#666666' },
+				{ text: stageLabelOf(match, matches, L), fontSize: 6.5, color: '#666666' },
 				{
 					text: `${names[match.side1_id ?? '']?.name ?? '—'} — ${names[match.side2_id ?? '']?.name ?? '—'}`,
 					fontSize: 8.5,
@@ -453,7 +444,7 @@ export function buildScheduleDoc(
 		content.push({ text: L.unscheduled, fontSize: 9, bold: true, margin: [0, 10, 0, 4] })
 		content.push({
 			stack: rest.map((m) => ({
-				text: `• ${stageLabel(m, matches, L)}: ${names[m.side1_id ?? '']?.name ?? '—'} — ${names[m.side2_id ?? '']?.name ?? '—'}`,
+				text: `• ${stageLabelOf(m, matches, L)}: ${names[m.side1_id ?? '']?.name ?? '—'} — ${names[m.side2_id ?? '']?.name ?? '—'}`,
 				fontSize: 8,
 				margin: [0, 1, 0, 0] as [number, number, number, number],
 			})),
