@@ -96,3 +96,55 @@ describe('assignSlots after part of the tournament has been played', () => {
 		expect(slotOf(slots[0].scheduled_at)).toBe(3)
 	})
 })
+
+describe('assignSlots — re-packing a day already under way', () => {
+	const at = (h: number, m = 0) => new Date(Date.UTC(2026, 8, 12, h, m))
+	const open = (id: string, over: Partial<Schedulable> = {}): Schedulable => ({
+		id,
+		stage: 'main',
+		round: 1,
+		position: Number(id.slice(1)),
+		status: 'scheduled',
+		side1_id: `${id}a`,
+		side2_id: `${id}b`,
+		...over,
+	})
+
+	it('«from» pulls the rest of the day up to the next free slot, never into the past', () => {
+		const slots = assignSlots([open('m1'), open('m2'), open('m3')], {
+			courts: 2,
+			startsAt: at(9),
+			slotMinutes: 45,
+			from: at(12, 10),
+		})
+		// 12:10 falls inside the slot that began at 12:00 — the next one that can start is 12:45
+		expect(slots.map((s) => s.scheduled_at)).toEqual([
+			at(12, 45).toISOString(),
+			at(12, 45).toISOString(),
+			at(13, 30).toISOString(),
+		])
+	})
+
+	it('«last» sends a match to the back so the others take the free courts', () => {
+		const slots = assignSlots([open('m1'), open('m2'), open('m3')], {
+			courts: 1,
+			startsAt: at(9),
+			slotMinutes: 45,
+			last: ['m1'],
+		})
+		const when = Object.fromEntries(slots.map((s) => [s.id, s.scheduled_at]))
+		expect(when.m2).toBe(at(9).toISOString())
+		expect(when.m3).toBe(at(9, 45).toISOString())
+		expect(when.m1).toBe(at(10, 30).toISOString()) // the pair that has not turned up plays last
+	})
+
+	it('still refuses to start a match before the one that feeds it', () => {
+		const slots = assignSlots(
+			[open('m1', { next_match_id: 'm3' }), open('m2', { next_match_id: 'm3' }), open('m3')],
+			{ courts: 3, startsAt: at(9), slotMinutes: 45, last: ['m1'] },
+		)
+		const when = Object.fromEntries(slots.map((s) => [s.id, Date.parse(s.scheduled_at)]))
+		expect(when.m3).toBeGreaterThan(when.m1)
+		expect(when.m3).toBeGreaterThan(when.m2)
+	})
+})

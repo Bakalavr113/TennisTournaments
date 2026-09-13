@@ -24,6 +24,13 @@ export type SlotOptions = {
 	startsAt: Date
 	/** minutes per match slot */
 	slotMinutes: number
+	/**
+	 * Nothing may be given a slot before this moment — pass «now» to re-pack a day that is
+	 * already under way, so the matches still to play move up into the courts standing empty.
+	 */
+	from?: Date
+	/** matches to put at the back of the queue: a pair who has not turned up yet */
+	last?: string[]
 }
 
 export type SlotAssignment = { id: string; scheduled_at: string; court: number }
@@ -39,10 +46,12 @@ const stageRank = (m: Schedulable) =>
  */
 export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotAssignment[] {
 	const courts = Math.max(1, options.courts)
+	const held = new Set(options.last ?? [])
 	const open = matches
 		.filter((m) => !!m.id && (m.status === 'scheduled' || m.status === 'pending'))
 		.sort(
 			(a, b) =>
+				Number(held.has(a.id as string)) - Number(held.has(b.id as string)) ||
 				stageRank(a) - stageRank(b) ||
 				(a.round ?? 0) - (b.round ?? 0) ||
 				(a.position ?? 0) - (b.position ?? 0),
@@ -59,12 +68,16 @@ export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotA
 
 	// matches already played keep their time; whatever is left starts after the last of them
 	const slotMs = options.slotMinutes * 60_000
-	const floor = matches.reduce((acc, m) => {
+	const afterPlayed = matches.reduce((acc, m) => {
 		if (m.status !== 'finished' && m.status !== 'walkover') return acc
 		if (!m.scheduled_at) return acc
 		const played = Math.floor((Date.parse(m.scheduled_at) - options.startsAt.getTime()) / slotMs)
 		return Math.max(acc, played + 1)
 	}, 0)
+	const notBefore = options.from
+		? Math.ceil((options.from.getTime() - options.startsAt.getTime()) / slotMs)
+		: 0
+	const floor = Math.max(0, afterPlayed, notBefore)
 
 	const busy: Set<string>[] = []
 	const used: number[] = []

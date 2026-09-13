@@ -12,11 +12,14 @@ export function ScheduleModal({
 	names,
 	courts,
 	onClose,
+	onPostpone,
 }: {
 	match: MatchRow
 	names: NameMap
 	courts: number | null
 	onClose: () => void
+	/** send this match to the back of the queue and re-pack the day around it */
+	onPostpone?: () => void
 }) {
 	const { t } = useTranslation()
 	const queryClient = useQueryClient()
@@ -80,6 +83,14 @@ export function ScheduleModal({
 					onChange={(e) => setCourt(e.target.value)}
 					hint={courts ? t('schedule.courtHint', { n: courts }) : undefined}
 				/>
+				{onPostpone && match.status !== 'finished' && (
+					<div className="flex flex-col gap-1 border-t border-border/60 pt-3">
+						<Button variant="secondary" size="sm" onClick={onPostpone}>
+							{t('schedule.postpone')}
+						</Button>
+						<span className="text-xs text-text-muted">{t('schedule.postponeHint')}</span>
+					</div>
+				)}
 				{save.isError && <p className="text-xs text-danger">{t('common.error')}</p>}
 			</div>
 		</Modal>

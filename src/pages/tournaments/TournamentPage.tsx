@@ -224,13 +224,14 @@ export function TournamentPage() {
 	 * Approximate hours for every open match: they show the order of play and the admin
 	 * can move any single match afterwards from its card.
 	 */
-	const writeSchedule = async (all: MatchRow[]) => {
+	const writeSchedule = async (all: MatchRow[], options: { from?: Date; last?: string[] } = {}) => {
 		const tournament = data?.tournament
 		if (!tournament?.starts_at) return
 		const slots = assignSlots(all, {
 			courts: tournament.courts ?? 1,
 			startsAt: new Date(tournament.starts_at),
 			slotMinutes: SLOT_MINUTES[tournament.sets_to_win] ?? 75,
+			...options,
 		})
 		for (const slot of slots) {
 			const { error } = await supabase
@@ -243,6 +244,17 @@ export function TournamentPage() {
 
 	const rescheduleAll = useMutation({
 		mutationFn: async () => writeSchedule(data?.matches ?? []),
+		onSuccess: invalidate,
+	})
+
+	/**
+	 * Re-pack the rest of the day from this moment: matches already played keep their hour, the
+	 * ones still to come move up into whatever courts are standing empty. `last` pushes a match
+	 * to the back of the queue — the pair who has not turned up yet.
+	 */
+	const optimise = useMutation({
+		mutationFn: async (last?: string[]) =>
+			writeSchedule(data?.matches ?? [], { from: new Date(), last }),
 		onSuccess: invalidate,
 	})
 
@@ -836,7 +848,10 @@ export function TournamentPage() {
 							: []),
 						{ label: t('adminT.exportXlsx'), onClick: exportXlsx },
 						...(matches.length > 0 && tournament.starts_at
-							? [{ label: t('schedule.recalc'), onClick: () => rescheduleAll.mutate() }]
+							? [
+									{ label: t('schedule.optimise'), onClick: () => optimise.mutate(undefined) },
+									{ label: t('schedule.recalc'), onClick: () => rescheduleAll.mutate() },
+								]
 							: []),
 						...(hasSchedule && !multiDay
 							? [{ label: t('schedule.clearHours'), onClick: () => clearHours.mutate() }]
@@ -1219,6 +1234,14 @@ export function TournamentPage() {
 					names={names}
 					courts={tournament.courts}
 					onClose={() => setScheduleMatch(null)}
+					onPostpone={
+						tournament.starts_at
+							? () => {
+									optimise.mutate([scheduleMatch.id])
+									setScheduleMatch(null)
+								}
+							: undefined
+					}
 				/>
 			)}
 			<Modal
