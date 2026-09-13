@@ -224,6 +224,13 @@ export function TournamentPage() {
 	 * Approximate hours for every open match: they show the order of play and the admin
 	 * can move any single match afterwards from its card.
 	 */
+	/** the matches as the database has them right now — a result entered a moment ago is in */
+	const freshMatches = async (): Promise<MatchRow[]> => {
+		const { data: rows, error } = await supabase.from('matches').select('*').eq('tournament_id', id)
+		if (error) throw error
+		return rows ?? []
+	}
+
 	const writeSchedule = async (all: MatchRow[], options: { from?: Date; last?: string[] } = {}) => {
 		const tournament = data?.tournament
 		if (!tournament?.starts_at) return
@@ -233,7 +240,11 @@ export function TournamentPage() {
 			slotMinutes: SLOT_MINUTES[tournament.sets_to_win] ?? 75,
 			...options,
 		})
+		const before = new Map(all.map((m) => [m.id, m]))
 		for (const slot of slots) {
+			const was = before.get(slot.id)
+			// every write wakes the notification trigger, so leave the matches that do not move
+			if (was?.scheduled_at === slot.scheduled_at && (was?.court ?? null) === slot.court) continue
 			const { error } = await supabase
 				.from('matches')
 				.update({ scheduled_at: slot.scheduled_at, court: slot.court })
@@ -254,7 +265,7 @@ export function TournamentPage() {
 	 */
 	const optimise = useMutation({
 		mutationFn: async (last?: string[]) =>
-			writeSchedule(data?.matches ?? [], { from: new Date(), last }),
+			writeSchedule(await freshMatches(), { from: new Date(), last }),
 		onSuccess: invalidate,
 	})
 
@@ -412,7 +423,7 @@ export function TournamentPage() {
 				if (!p.group_no || p.group_no < 1) continue
 				groupIds[p.group_no] = [...(groupIds[p.group_no] ?? []), p.id]
 			}
-			const fills = fillableSlots(data?.matches ?? [], groupIds)
+			const fills = fillableSlots(await freshMatches(), groupIds)
 			for (const { id: matchId, ...patch } of fills) {
 				const { error } = await supabase.from('matches').update(patch).eq('id', matchId)
 				if (error) throw error
@@ -1221,9 +1232,11 @@ export function TournamentPage() {
 					gamesPerSet={tournament.games_per_set}
 					setsToWin={tournament.sets_to_win}
 					onClose={() => setResultMatch(null)}
-					onSaved={() => {
+					onSaved={async () => {
 						// a group result can settle a place the bracket was waiting for
-						if (isGroups && bracketMatches.length > 0) fillSlots.mutate()
+						if (isGroups && bracketMatches.length > 0) await fillSlots.mutateAsync()
+						// and a finished match frees a court — pull the rest of the day up into it
+						if (tournament.starts_at) optimise.mutate(undefined)
 					}}
 					mode={isAdmin ? 'submit' : 'propose'}
 				/>

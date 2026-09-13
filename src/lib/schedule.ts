@@ -46,16 +46,10 @@ const stageRank = (m: Schedulable) =>
  */
 export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotAssignment[] {
 	const courts = Math.max(1, options.courts)
+	const slotMs = options.slotMinutes * 60_000
 	const held = new Set(options.last ?? [])
-	const open = matches
-		.filter((m) => !!m.id && (m.status === 'scheduled' || m.status === 'pending'))
-		.sort(
-			(a, b) =>
-				Number(held.has(a.id as string)) - Number(held.has(b.id as string)) ||
-				stageRank(a) - stageRank(b) ||
-				(a.round ?? 0) - (b.round ?? 0) ||
-				(a.position ?? 0) - (b.position ?? 0),
-		)
+	const open = matches.filter((m) => !!m.id && (m.status === 'scheduled' || m.status === 'pending'))
+	const stillOpen = new Set(open.map((m) => m.id as string))
 
 	// match id → matches whose result fills one of its slots
 	const feeders = new Map<string, Schedulable[]>()
@@ -66,48 +60,84 @@ export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotA
 		}
 	}
 
+	// when each side played, so nobody is asked for a third match in a row and the one who has
+	// been sitting longest goes on first
+	const played = new Map<string, Set<number>>()
+	const note = (side: string | null | undefined, slot: number) => {
+		if (!side) return
+		played.set(side, (played.get(side) ?? new Set()).add(slot))
+	}
+	/** a side that has not played yet has waited longest of all */
+	const NEVER = -1_000_000
+	const lastPlayed = (side: string | null | undefined) => {
+		const slots = side ? played.get(side) : undefined
+		return slots && slots.size > 0 ? Math.max(...slots) : NEVER
+	}
+	/** how long the pair has been sitting: the one who played longest ago goes on first */
+	const waiting = (m: Schedulable) => Math.max(lastPlayed(m.side1_id), lastPlayed(m.side2_id))
+	/** two slots back to back are allowed, a third in a row is not */
+	const rested = (side: string | null | undefined, slot: number) => {
+		const slots = side ? played.get(side) : undefined
+		return !slots || !(slots.has(slot - 1) && slots.has(slot - 2))
+	}
+
 	// matches already played keep their time; whatever is left starts after the last of them
-	const slotMs = options.slotMinutes * 60_000
-	const afterPlayed = matches.reduce((acc, m) => {
-		if (m.status !== 'finished' && m.status !== 'walkover') return acc
-		if (!m.scheduled_at) return acc
-		const played = Math.floor((Date.parse(m.scheduled_at) - options.startsAt.getTime()) / slotMs)
-		return Math.max(acc, played + 1)
-	}, 0)
+	let afterPlayed = 0
+	for (const m of matches) {
+		if (m.status !== 'finished' && m.status !== 'walkover') continue
+		if (!m.scheduled_at) continue
+		const at = Math.floor((Date.parse(m.scheduled_at) - options.startsAt.getTime()) / slotMs)
+		afterPlayed = Math.max(afterPlayed, at + 1)
+		note(m.side1_id, at)
+		note(m.side2_id, at)
+	}
 	const notBefore = options.from
 		? Math.ceil((options.from.getTime() - options.startsAt.getTime()) / slotMs)
 		: 0
 	const floor = Math.max(0, afterPlayed, notBefore)
 
-	const busy: Set<string>[] = []
-	const used: number[] = []
 	const slotOf = new Map<string, number>()
 	const out: SlotAssignment[] = []
+	const left = [...open]
 
-	for (const m of open) {
-		const id = m.id as string
-		let slot = floor
-		for (const f of feeders.get(id) ?? []) {
-			const s = f.id ? slotOf.get(f.id) : undefined
-			if (s !== undefined) slot = Math.max(slot, s + 1)
+	// slot by slot: everything that may start takes a court, longest wait first
+	for (let slot = floor; left.length > 0 && slot < floor + 4 * open.length + 8; slot++) {
+		const ready = left.filter((m) =>
+			(feeders.get(m.id as string) ?? []).every((f) => {
+				if (!f.id || !stillOpen.has(f.id)) return true // already played — no wait
+				const s = slotOf.get(f.id)
+				return s !== undefined && s < slot
+			}),
+		)
+		ready.sort(
+			(a, b) =>
+				Number(held.has(a.id as string)) - Number(held.has(b.id as string)) ||
+				waiting(a) - waiting(b) ||
+				stageRank(a) - stageRank(b) ||
+				(a.round ?? 0) - (b.round ?? 0) ||
+				(a.position ?? 0) - (b.position ?? 0),
+		)
+
+		const busy = new Set<string>()
+		let used = 0
+		for (const m of ready) {
+			if (used >= courts) break
+			const sides = [m.side1_id, m.side2_id]
+			if (sides.some((side) => !!side && busy.has(side))) continue
+			if (sides.some((side) => !rested(side, slot))) continue
+			for (const side of sides) {
+				if (side) busy.add(side)
+				note(side, slot)
+			}
+			used += 1
+			slotOf.set(m.id as string, slot)
+			left.splice(left.indexOf(m), 1)
+			out.push({
+				id: m.id as string,
+				scheduled_at: new Date(options.startsAt.getTime() + slot * slotMs).toISOString(),
+				court: used,
+			})
 		}
-		while (true) {
-			busy[slot] ??= new Set()
-			used[slot] ??= 0
-			const clash =
-				(!!m.side1_id && busy[slot].has(m.side1_id)) || (!!m.side2_id && busy[slot].has(m.side2_id))
-			if (!clash && used[slot] < courts) break
-			slot++
-		}
-		if (m.side1_id) busy[slot].add(m.side1_id)
-		if (m.side2_id) busy[slot].add(m.side2_id)
-		used[slot] += 1
-		slotOf.set(id, slot)
-		out.push({
-			id,
-			scheduled_at: new Date(options.startsAt.getTime() + slot * slotMs).toISOString(),
-			court: used[slot],
-		})
 	}
 	return out
 }

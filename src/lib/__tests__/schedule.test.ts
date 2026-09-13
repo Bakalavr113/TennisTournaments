@@ -148,3 +148,82 @@ describe('assignSlots — re-packing a day already under way', () => {
 		expect(when.m3).toBeGreaterThan(when.m2)
 	})
 })
+
+describe('assignSlots — rest and fairness', () => {
+	const rr = (ids: string[]) => {
+		const out: Schedulable[] = []
+		for (let i = 0; i < ids.length; i++) {
+			for (let j = i + 1; j < ids.length; j++) {
+				out.push(
+					m({
+						id: `${ids[i]}-${ids[j]}`,
+						position: out.length,
+						side1_id: ids[i],
+						side2_id: ids[j],
+					}),
+				)
+			}
+		}
+		return out
+	}
+
+	it('never asks anyone for a third match in a row', () => {
+		// four groups of four on three courts — the shape of a club day
+		const groups = [
+			['a1', 'a2', 'a3', 'a4'],
+			['b1', 'b2', 'b3', 'b4'],
+			['c1', 'c2', 'c3', 'c4'],
+			['d1', 'd2', 'd3', 'd4'],
+		]
+		const matches = groups.flatMap(rr)
+		const slots = assignSlots(matches, opts(3))
+		const byId = Object.fromEntries(slots.map((s) => [s.id, slotOf(s.scheduled_at)]))
+		for (const player of groups.flat()) {
+			const mine = matches
+				.filter((x) => x.side1_id === player || x.side2_id === player)
+				.map((x) => byId[x.id as string])
+				.sort((x, y) => x - y)
+			for (let i = 2; i < mine.length; i++) {
+				expect(
+					mine[i] - mine[i - 2],
+					`${player} plays ${mine.join(',')} — three slots in a row`,
+				).toBeGreaterThan(2)
+			}
+		}
+	})
+
+	it('packs the courts full and spreads the waiting evenly', () => {
+		const matches = [
+			...rr(['a1', 'a2', 'a3', 'a4']),
+			...rr(['b1', 'b2', 'b3', 'b4']),
+			...rr(['c1', 'c2', 'c3', 'c4']),
+			...rr(['d1', 'd2', 'd3', 'd4']),
+		]
+		const slots = assignSlots(matches, opts(3))
+		const used = new Map<number, number>()
+		for (const s of slots) {
+			const k = slotOf(s.scheduled_at)
+			used.set(k, (used.get(k) ?? 0) + 1)
+		}
+		// 24 matches on 3 courts fit in exactly 8 slots — no court left standing
+		expect(used.size).toBe(8)
+		expect([...used.values()].every((n) => n === 3)).toBe(true)
+	})
+
+	it('gives the court to whoever has been sitting longest', () => {
+		// «old» played in slot 0 and is free again; «fresh» has just come off court in slot 1
+		const matches = [
+			m({ id: 'first', position: 0, side1_id: 'old', side2_id: 'x' }),
+			m({ id: 'second', position: 1, side1_id: 'fresh', side2_id: 'y' }),
+			m({ id: 'oldAgain', position: 2, side1_id: 'old', side2_id: 'z' }),
+			m({ id: 'freshAgain', position: 3, side1_id: 'fresh', side2_id: 'w' }),
+		]
+		const by = Object.fromEntries(
+			assignSlots(matches, opts(1)).map((s) => [s.id, slotOf(s.scheduled_at)]),
+		)
+		// one court: first, second, then the pair that played earliest comes back first
+		expect(by.first).toBe(0)
+		expect(by.second).toBe(1)
+		expect(by.oldAgain).toBeLessThan(by.freshAgain)
+	})
+})
