@@ -13,6 +13,7 @@ export function ResultModal({
 	gamesPerSet,
 	setsToWin,
 	onClose,
+	onSaved,
 	mode = 'submit',
 }: {
 	match: MatchRow
@@ -20,6 +21,8 @@ export function ResultModal({
 	gamesPerSet: number
 	setsToWin: number
 	onClose: () => void
+	/** the result landed — the page may have follow-up work, e.g. filling bracket slots */
+	onSaved?: () => void
 	/** submit = admin records the result; propose = a player proposes it, the opponent confirms */
 	mode?: 'submit' | 'propose'
 }) {
@@ -50,6 +53,7 @@ export function ResultModal({
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ['tournaments'], exact: false })
 			await queryClient.invalidateQueries({ queryKey: ['notifications'] })
+			onSaved?.()
 			onClose()
 		},
 	})

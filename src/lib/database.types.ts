@@ -240,7 +240,9 @@ export type Database = {
 					round: number
 					scheduled_at: string | null
 					score: string | null
+					side1_from: string | null
 					side1_id: string | null
+					side2_from: string | null
 					side2_id: string | null
 					stage: Database['public']['Enums']['match_stage']
 					status: Database['public']['Enums']['match_status']
@@ -270,7 +272,9 @@ export type Database = {
 					round: number
 					scheduled_at?: string | null
 					score?: string | null
+					side1_from?: string | null
 					side1_id?: string | null
+					side2_from?: string | null
 					side2_id?: string | null
 					stage?: Database['public']['Enums']['match_stage']
 					status?: Database['public']['Enums']['match_status']
@@ -300,7 +304,9 @@ export type Database = {
 					round?: number
 					scheduled_at?: string | null
 					score?: string | null
+					side1_from?: string | null
 					side1_id?: string | null
+					side2_from?: string | null
 					side2_id?: string | null
 					stage?: Database['public']['Enums']['match_stage']
 					status?: Database['public']['Enums']['match_status']

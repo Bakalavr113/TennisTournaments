@@ -25,9 +25,10 @@ import {
 	prizeCutoff,
 	roundLabelKey,
 } from '../../lib/bracket'
+import { fillableSlots, isSlotKey, slotKey } from '../../lib/bracketSlots'
 import { downloadIcs, googleCalendarUrl } from '../../lib/calendar'
 import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
-import { assignGroups, buildGroupMatches, groupStandings } from '../../lib/groups'
+import { assignGroups, buildGroupMatches, decidedOrder } from '../../lib/groups'
 import { useRespondResult } from '../../lib/notifications'
 import { buildSideNames, membersOf, participantOfUser } from '../../lib/participants'
 import {
@@ -339,11 +340,14 @@ export function TournamentPage() {
 			)
 			for (const g of groupNos) {
 				const ids = entities.filter((e) => groupOf[e.id] === g).map((e) => e.id)
-				groupStandings(
+				// a place still in play enters the draw as «g3p2» and is filled in when it settles
+				decidedOrder(
 					ids,
 					groupMatches.filter((m) => m.group_no === g),
-				).forEach((row, index) => {
-					const entry = { id: row.id, seed: null, level: index + 1 }
+				).forEach((settled, index) => {
+					const slot = settled ?? slotKey(g, index + 1)
+					groupOf[slot] = g
+					const entry = { id: slot, seed: null, level: index + 1 }
 					if (index < 2) upper.push(entry)
 					else lower.push(entry)
 				})
@@ -365,14 +369,45 @@ export function TournamentPage() {
 						depth: allPlaces ? Number.POSITIVE_INFINITY : 0,
 					}),
 				)
-			const { error } = await supabase.from('matches').insert(inserts)
+			// a bye handed to a place that is still in play would advance a name nobody knows yet
+			if (inserts.some((m) => m.status === 'walkover' && isSlotKey(m.winner_side_id))) {
+				throw new Error('bracket needs the groups that carry a bye to finish first')
+			}
+			const rows = inserts.map((m) => ({
+				...m,
+				side1_id: isSlotKey(m.side1_id) ? null : m.side1_id,
+				side2_id: isSlotKey(m.side2_id) ? null : m.side2_id,
+				side1_from: isSlotKey(m.side1_id) ? m.side1_id : null,
+				side2_from: isSlotKey(m.side2_id) ? m.side2_id : null,
+				status: isSlotKey(m.side1_id) || isSlotKey(m.side2_id) ? ('pending' as const) : m.status,
+			}))
+			const { error } = await supabase.from('matches').insert(rows)
 			if (error) throw error
-			if (withHours) await writeSchedule([...(data?.matches ?? []), ...(inserts as MatchRow[])])
+			if (withHours) await writeSchedule([...(data?.matches ?? []), ...(rows as MatchRow[])])
 		},
 		onSuccess: async () => {
 			setStageTab('bracket')
 			await invalidate()
 		},
+	})
+
+	/** groups format: hand the pairs a settled place to the bracket slots that were waiting */
+	const fillSlots = useMutation({
+		mutationFn: async () => {
+			const parts = (data?.participants ?? []).filter((p) => !p.is_reserve)
+			const groupIds: Record<number, string[]> = {}
+			for (const p of parts) {
+				if (!p.group_no || p.group_no < 1) continue
+				groupIds[p.group_no] = [...(groupIds[p.group_no] ?? []), p.id]
+			}
+			const fills = fillableSlots(data?.matches ?? [], groupIds)
+			for (const { id: matchId, ...patch } of fills) {
+				const { error } = await supabase.from('matches').update(patch).eq('id', matchId)
+				if (error) throw error
+			}
+			return fills.length
+		},
+		onSuccess: invalidate,
 	})
 
 	const regenerate = useMutation({
@@ -456,7 +491,6 @@ export function TournamentPage() {
 	const groupMatches = matches.filter((m) => m.stage === 'group')
 	const bracketMatches = matches.filter((m) => m.stage !== 'group')
 	const hasLower = matches.some((m) => m.stage === 'lower')
-	const groupsDone = groupMatches.length > 0 && groupMatches.every((m) => m.winner_side_id)
 	const anyResult = matches.some((m) => m.winner_side_id && m.status === 'finished')
 	const proposals = data?.proposals ?? {}
 	const multiDay = !tournament.starts_at
@@ -566,7 +600,9 @@ export function TournamentPage() {
 			? Math.max(1, Math.floor(players.length / groupSizeOf(tournament)))
 			: undefined
 	const canStart = isAdmin && registrationOpen && entityCount >= 2 && matches.length === 0
-	const canBuildBrackets = isAdmin && isGroups && groupsDone && bracketMatches.length === 0
+	// the draw no longer waits for the last group match: places still in play enter as slots
+	const canBuildBrackets =
+		isAdmin && isGroups && groupMatches.length > 0 && bracketMatches.length === 0
 	const canRegister = !!session && profileComplete && !profile?.is_banned
 	const busy = generateDraw.isPending || generateGroups.isPending
 	const canEnter = (m: MatchRow) =>
@@ -787,6 +823,9 @@ export function TournamentPage() {
 					redirectAfterDelete
 					extraItems={[
 						{ label: t('adminT.exportPdf'), onClick: () => void exportPdf() },
+						...(isGroups && bracketMatches.length > 0
+							? [{ label: t('groups.fillSlots'), onClick: () => fillSlots.mutate() }]
+							: []),
 						...(hasSchedule
 							? [
 									{
@@ -1167,6 +1206,10 @@ export function TournamentPage() {
 					gamesPerSet={tournament.games_per_set}
 					setsToWin={tournament.sets_to_win}
 					onClose={() => setResultMatch(null)}
+					onSaved={() => {
+						// a group result can settle a place the bracket was waiting for
+						if (isGroups && bracketMatches.length > 0) fillSlots.mutate()
+					}}
 					mode={isAdmin ? 'submit' : 'propose'}
 				/>
 			)}

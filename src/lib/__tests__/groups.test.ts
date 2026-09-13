@@ -3,6 +3,7 @@ import type { DrawSide, MatchRow } from '../bracket'
 import {
 	assignGroups,
 	buildGroupMatches,
+	decidedOrder,
 	groupStandings,
 	parseScore,
 	roundRobinPairs,
@@ -153,5 +154,59 @@ describe('groupStandings — ITF tie-break', () => {
 		const st = groupStandings(['A', 'B'], ms)
 		expect(st[0].id).toBe('A')
 		expect(st[0].wins).toBe(1)
+	})
+})
+
+describe('decidedOrder — what the group already settled', () => {
+	const open = (a: string, b: string): MatchRow =>
+		({
+			id: `${a}-${b}`,
+			side1_id: a,
+			side2_id: b,
+			winner_side_id: null,
+			score: null,
+			status: 'scheduled',
+			stage: 'group',
+		}) as MatchRow
+
+	it('a finished group is settled end to end, ties resolved on sets and games', () => {
+		const ms = [
+			match('A', 'B', 'A', '6:0'),
+			match('A', 'C', 'A', '6:0'),
+			match('B', 'C', 'B', '6:0'),
+		]
+		expect(decidedOrder(['A', 'B', 'C'], ms)).toEqual(['A', 'B', 'C'])
+	})
+
+	it('the winner is settled once nobody can catch them, the places below are not', () => {
+		// A won all three; B, C and D can still finish in any order
+		const ms = [
+			match('A', 'B', 'A', '6:0'),
+			match('A', 'C', 'A', '6:1'),
+			match('A', 'D', 'A', '6:2'),
+			open('B', 'C'),
+			open('B', 'D'),
+			open('C', 'D'),
+		]
+		expect(decidedOrder(['A', 'B', 'C', 'D'], ms)).toEqual(['A', null, null, null])
+	})
+
+	it('settles both ends when only the middle is open', () => {
+		// A beat everyone, D lost to everyone, B vs C decides 2nd and 3rd
+		const ms = [
+			match('A', 'B', 'A', '6:0'),
+			match('A', 'C', 'A', '6:0'),
+			match('A', 'D', 'A', '6:0'),
+			match('B', 'D', 'B', '6:0'),
+			match('C', 'D', 'C', '6:0'),
+			open('B', 'C'),
+		]
+		expect(decidedOrder(['A', 'B', 'C', 'D'], ms)).toEqual(['A', null, null, 'D'])
+	})
+
+	it('leaves a place open while a tie the scores must break is still possible', () => {
+		// B and C both on 1 win and still to meet: 1st and 2nd stay open, but A lost both — A is last
+		const ms = [match('A', 'B', 'B', '4:6'), match('A', 'C', 'C', '4:6'), open('B', 'C')]
+		expect(decidedOrder(['A', 'B', 'C'], ms)).toEqual([null, null, 'A'])
 	})
 })

@@ -120,6 +120,50 @@ export function parseScore(score: string | null | undefined) {
 	return result
 }
 
+/**
+ * The group order as far as it is already decided, place by place: the pair that will finish
+ * there whatever happens in the matches still to play, or `null` while it can still change.
+ *
+ * Every remaining match is played out both ways; a place counts as settled only when the same
+ * pair holds it in every one of those futures **and** no one ties it on wins — a tie is broken
+ * by sets and games, which do not exist yet. Deliberately conservative: it would rather say
+ * «not yet» than seed the wrong pair into a bracket.
+ */
+export function decidedOrder(ids: string[], matches: MatchRow[]): (string | null)[] {
+	const finished = matches.filter(
+		(m) => m.winner_side_id && (m.status === 'finished' || m.status === 'walkover'),
+	)
+	const remaining = matches.filter(
+		(m) => !finished.includes(m) && m.side1_id && m.side2_id && m.status !== 'finished',
+	)
+	// the whole group is in: the real standings resolve ties on sets and games
+	if (remaining.length === 0) {
+		const rows = groupStandings(ids, matches)
+		return ids.map((_, i) => rows[i]?.id ?? null)
+	}
+	if (remaining.length > 12) return ids.map(() => null) // 4096 futures is plenty; beyond that, wait
+
+	const base: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]))
+	for (const m of finished) {
+		const w = m.winner_side_id as string
+		if (w in base) base[w] += 1
+	}
+
+	let settled: (string | null)[] | null = null
+	for (let future = 0; future < 1 << remaining.length; future++) {
+		const wins = { ...base }
+		remaining.forEach((m, i) => {
+			const w = (future >> i) & 1 ? m.side2_id : m.side1_id
+			if (w && w in wins) wins[w] += 1
+		})
+		const order = [...ids].sort((a, b) => wins[b] - wins[a])
+		const row = order.map((id) => (ids.some((o) => o !== id && wins[o] === wins[id]) ? null : id))
+		settled = settled ? settled.map((id, i) => (id && id === row[i] ? id : null)) : row
+		if (settled.every((id) => id === null)) return settled
+	}
+	return settled ?? ids.map(() => null)
+}
+
 export type Standing = {
 	id: string
 	played: number
