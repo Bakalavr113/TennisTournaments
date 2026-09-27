@@ -1,6 +1,14 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import { Card, HelpIcon, LogoutIcon, MailIcon, SettingsIcon, UserIcon } from '../components/ui'
+import {
+	ArchiveIcon,
+	Card,
+	HelpIcon,
+	LogoutIcon,
+	MailIcon,
+	SettingsIcon,
+	UserIcon,
+} from '../components/ui'
 import { useAuth } from '../lib/auth'
 
 type Row = {
@@ -32,6 +40,8 @@ export function MorePage() {
 	const navigate = useNavigate()
 	const { session, profile, signOut } = useAuth()
 
+	// the bottom bar has no room for the archive, so this screen is its only way in on a phone
+	const browse: Row[] = [{ to: '/archive', label: t('nav.archive'), icon: ArchiveIcon }]
 	const account: Row[] = session
 		? [
 				{ to: '/settings', label: t('nav.settings'), icon: SettingsIcon },
@@ -89,6 +99,12 @@ export function MorePage() {
 					</button>
 				</Card>
 			)}
+
+			<Card className="divide-y divide-border p-0">
+				{browse.map((r) => (
+					<RowLink key={r.to} {...r} />
+				))}
+			</Card>
 
 			{account.length > 0 && (
 				<Card className="divide-y divide-border p-0">
