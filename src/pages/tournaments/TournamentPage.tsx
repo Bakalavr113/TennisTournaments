@@ -832,7 +832,7 @@ export function TournamentPage() {
 						)}
 					</div>
 				</div>
-				{hasSchedule && (
+				{hasSchedule && !multiDay && (
 					<Button
 						size="sm"
 						variant="secondary"
