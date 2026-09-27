@@ -46,7 +46,13 @@ export function LoginPage() {
 		setError('')
 		setNotice('')
 		if (signup) {
-			const { data, error: e } = await supabase.auth.signUp({ email: email.trim(), password })
+			const { data, error: e } = await supabase.auth.signUp({
+				email: email.trim(),
+				password,
+				// without this the confirmation link goes to the project's Site URL, which is
+				// whatever the dashboard says — send people back to the site they signed up on
+				options: { emailRedirectTo: window.location.origin },
+			})
 			setLoading(false)
 			if (e) {
 				setError(t('auth.signupError'))
