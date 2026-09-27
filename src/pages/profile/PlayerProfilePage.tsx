@@ -4,6 +4,7 @@ import { Link, Navigate, useParams } from 'react-router'
 import { Card, EmptyState, Spinner } from '../../components/ui'
 import type { MatchRecord } from '../../lib/analytics'
 import { useAuth } from '../../lib/auth'
+import { FEATURES } from '../../lib/features'
 import { supabase } from '../../lib/supabase'
 import { ChallengeButton } from '../friendly/FriendlyPage'
 import { ProfileHeader } from './ProfileHeader'
@@ -137,7 +138,7 @@ export function PlayerProfilePage() {
 			{session && (
 				<HeadToHead me={session.user.id} other={id} otherName={profile.first_name ?? '—'} />
 			)}
-			<RatingChartCard userId={id} />
+			{FEATURES.rating && <RatingChartCard userId={id} />}
 			<StatsTab profile={profile} basePath={`/players/${id}`} />
 		</section>
 	)

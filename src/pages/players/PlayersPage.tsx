@@ -17,6 +17,7 @@ import {
 	UserIcon,
 } from '../../components/ui'
 import { type Profile, useAuth } from '../../lib/auth'
+import { FEATURES } from '../../lib/features'
 import { supabase } from '../../lib/supabase'
 
 function useUpdatePlayer(playerId: string, onDone?: () => void) {
@@ -177,7 +178,7 @@ function PlayerRow({
 				<span className="text-xs text-text-muted">
 					{t('settings.singles')} {player.level_singles ?? '—'} · {t('settings.doubles')}{' '}
 					{player.level_doubles ?? '—'}
-					{rating !== undefined && (
+					{FEATURES.rating && rating !== undefined && (
 						<>
 							{' · '}
 							<span className="font-medium text-text">R {rating.toFixed(2)}</span>
@@ -222,6 +223,7 @@ export function PlayersPage() {
 
 	// singles ratings for the list (R chip + sorting)
 	const { data: ratings } = useQuery({
+		enabled: FEATURES.rating,
 		queryKey: ['players', 'ratings'],
 		queryFn: async () => {
 			const { data, error } = await supabase
@@ -288,9 +290,11 @@ export function PlayersPage() {
 						})),
 					]}
 				/>
-				<span className="flex items-center sm:order-last">
-					<RatingScaleHint />
-				</span>
+				{FEATURES.rating && (
+					<span className="flex items-center sm:order-last">
+						<RatingScaleHint />
+					</span>
+				)}
 				<Select
 					aria-label={t('filters.sortBy')}
 					value={sortKey}
@@ -299,7 +303,7 @@ export function PlayersPage() {
 						{ value: 'name', label: t('filters.sortName') },
 						{ value: 'level_singles', label: t('filters.sortLevelSingles') },
 						{ value: 'level_doubles', label: t('filters.sortLevelDoubles') },
-						{ value: 'rating', label: t('rating.sort') },
+						...(FEATURES.rating ? [{ value: 'rating', label: t('rating.sort') }] : []),
 					]}
 				/>
 			</div>

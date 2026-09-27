@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { RatingScaleHint } from '../../components/RatingScaleHint'
 import { Badge, UserIcon } from '../../components/ui'
 import type { Profile } from '../../lib/auth'
+import { FEATURES } from '../../lib/features'
 import { supabase } from '../../lib/supabase'
 
 /** UTR-подібний рейтинг гравця (обидва розряди). */
@@ -69,7 +70,7 @@ export function ProfileHeader({
 							{t('settings.doubles')} <b className="text-text">{profile.level_doubles ?? '—'}</b>
 						</span>
 					</div>
-					{(fmtR('singles') || fmtR('doubles')) && (
+					{FEATURES.rating && (fmtR('singles') || fmtR('doubles')) && (
 						<span className="inline-flex items-center gap-1.5">
 							<Link
 								to="/faq#rating"

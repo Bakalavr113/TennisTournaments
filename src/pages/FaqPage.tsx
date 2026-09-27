@@ -2,9 +2,10 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { BackLink } from '../components/ui'
+import { FEATURES } from '../lib/features'
 
 /** Розділи довідки: питання групуються за темою, щоб їх було легше шукати. */
-const SECTIONS = [
+const ALL_SECTIONS = [
 	{ key: 'tournaments', items: ['register', 'level', 'contact', 'prizes'] },
 	{
 		key: 'rating',
@@ -13,6 +14,11 @@ const SECTIONS = [
 	{ key: 'friendly', items: ['friendlyHow', 'friendlyScore'] },
 	{ key: 'account', items: ['account'] },
 ] as const
+
+// a section about something the club has switched off only raises questions
+const SECTIONS = ALL_SECTIONS.filter(
+	(s) => (s.key !== 'rating' || FEATURES.rating) && (s.key !== 'friendly' || FEATURES.friendly),
+)
 
 /** Відповідь може бути абзацем або списком: рядки, що починаються з «• », стають пунктами. */
 function Answer({ lines }: { lines: string[] }) {

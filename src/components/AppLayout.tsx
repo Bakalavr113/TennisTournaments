@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../lib/auth'
+import { FEATURES } from '../lib/features'
 import { unreadCount, useNotifications, useNotificationsLive } from '../lib/notifications'
 import { Spinner, TennisBallIcon } from './ui'
 import {
@@ -36,7 +37,9 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 	{
 		labelKey: 'nav.groupCommunity',
 		items: [
-			{ to: '/friendly', key: 'nav.friendly', icon: TennisBallIcon, access: 'user' },
+			...(FEATURES.friendly
+				? [{ to: '/friendly', key: 'nav.friendly', icon: TennisBallIcon, access: 'user' } as const]
+				: []),
 			{ to: '/players', key: 'nav.players', icon: UsersIcon, access: 'user' },
 		],
 	},

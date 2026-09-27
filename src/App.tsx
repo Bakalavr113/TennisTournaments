@@ -8,6 +8,7 @@ import { InstallHint } from './components/InstallHint'
 import { UpdateBanner } from './components/UpdateBanner'
 import { Spinner } from './components/ui'
 import { AuthProvider } from './lib/auth'
+import { FEATURES } from './lib/features'
 import { queryClient } from './lib/queryClient'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -94,9 +95,13 @@ export default function App() {
 									{/* members only */}
 									<Route element={<RequireAuth />}>
 										<Route path="notifications" element={<NotificationsPage />} />
-										<Route path="friendly" element={<FriendlyPage />} />
-										<Route path="friendly/new" element={<CreateFriendlyPage />} />
-										<Route path="friendly/:id" element={<FriendlyEventPage />} />
+										{FEATURES.friendly && (
+											<>
+												<Route path="friendly" element={<FriendlyPage />} />
+												<Route path="friendly/new" element={<CreateFriendlyPage />} />
+												<Route path="friendly/:id" element={<FriendlyEventPage />} />
+											</>
+										)}
 										<Route path="players" element={<PlayersPage />} />
 										<Route path="players/:id" element={<PlayerProfilePage />} />
 										<Route path="players/:id/:section" element={<ProfileSectionPage />} />
