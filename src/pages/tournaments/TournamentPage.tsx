@@ -29,6 +29,7 @@ import { fillableSlots, hasQualifier, isSlotKey, slotKey } from '../../lib/brack
 import { downloadIcs, googleCalendarUrl } from '../../lib/calendar'
 import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
 import { assignGroups, buildGroupMatches, decidedOrder } from '../../lib/groups'
+import { MESSENGERS, type Messenger, messengerLink } from '../../lib/messengers'
 import { useRespondResult } from '../../lib/notifications'
 import { buildSideNames, membersOf, participantOfUser } from '../../lib/participants'
 import {
@@ -145,6 +146,12 @@ function useTournament(id: string, withLevels: boolean) {
 }
 
 type Tournament = NonNullable<ReturnType<typeof useTournament>['data']>['tournament']
+
+const MESSENGER_LABEL: Record<Messenger, string> = {
+	telegram: 'Telegram',
+	whatsapp: 'WhatsApp',
+	viber: 'Viber',
+}
 
 /** pending proposal on my open match, if any (me = my participant id) */
 function myNextMatchProposal(matches: MatchRow[], proposals: ProposalMap, me?: string) {
@@ -939,9 +946,35 @@ export function TournamentPage() {
 						</span>
 						{contact &&
 							(contact.phone ? (
-								<a href={`tel:${contact.phone}`} className="text-sm text-primary">
-									{contact.phone}
-								</a>
+								<div className="mt-1 flex flex-wrap items-center gap-3">
+									<a href={`tel:${contact.phone}`} className="text-sm text-primary">
+										{contact.phone}
+									</a>
+									{/* one tap opens a chat with the opponent, first message already typed */}
+									<span className="flex items-center gap-1.5">
+										{MESSENGERS.map((app) => (
+											<a
+												key={app}
+												href={messengerLink(
+													app,
+													contact.phone as string,
+													t('tournament.messengerText', {
+														name: contact.name.split(' ')[0],
+														me: profile?.first_name ?? '',
+														title: tournament.title,
+													}),
+												)}
+												target="_blank"
+												rel="noreferrer"
+												aria-label={t('tournament.writeIn', { app: MESSENGER_LABEL[app] })}
+												title={t('tournament.writeIn', { app: MESSENGER_LABEL[app] })}
+												className="rounded-md transition-opacity hover:opacity-80"
+											>
+												<img src={`/messengers/${app}.png`} alt="" width={24} height={24} />
+											</a>
+										))}
+									</span>
+								</div>
 							) : (
 								<span className="text-sm text-text-muted">{t('tournament.noPhone')}</span>
 							))}
