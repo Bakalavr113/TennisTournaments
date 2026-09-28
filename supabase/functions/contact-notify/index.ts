@@ -36,17 +36,29 @@ const emailIn = (contact: string | null) => {
 Deno.serve(async (req: Request) => {
 	if (req.method !== 'POST') return new Response('method not allowed', { status: 405 })
 
+	// «not set» and «does not match» both used to answer 403, which made setting this up a guess
 	const secret = Deno.env.get('CONTACT_HOOK_SECRET')
-	if (!secret || req.headers.get('x-webhook-secret') !== secret) {
+	if (!secret) {
+		console.error('CONTACT_HOOK_SECRET is not set on the function')
+		return new Response('hook secret not configured', { status: 503 })
+	}
+	if (req.headers.get('x-webhook-secret') !== secret) {
 		return new Response('forbidden', { status: 403 })
 	}
 
 	const apiKey = Deno.env.get('BREVO_API_KEY')
 	const to = Deno.env.get('CONTACT_TO')
 	const from = Deno.env.get('CONTACT_FROM')
-	if (!apiKey || !to || !from) {
-		console.error('missing BREVO_API_KEY, CONTACT_TO or CONTACT_FROM')
-		return new Response('not configured', { status: 500 })
+	const missing = [
+		['BREVO_API_KEY', apiKey],
+		['CONTACT_TO', to],
+		['CONTACT_FROM', from],
+	]
+		.filter(([, value]) => !value)
+		.map(([name]) => name)
+	if (missing.length > 0) {
+		console.error('not configured:', missing.join(', '))
+		return new Response(`not configured: ${missing.join(', ')}`, { status: 503 })
 	}
 
 	const { record } = (await req.json()) as { record?: ContactMessage }
