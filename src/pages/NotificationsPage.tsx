@@ -13,6 +13,7 @@ import {
 	useMarkRead,
 	useNotifications,
 	useRespondResult,
+	useRespondSchedule,
 } from '../lib/notifications'
 import { supabase } from '../lib/supabase'
 
@@ -26,6 +27,7 @@ export function NotificationsPage() {
 	const { data, isLoading } = useNotifications(!!session)
 	const markRead = useMarkRead()
 	const respond = useRespondResult()
+	const respondSchedule = useRespondSchedule()
 	const queryClient = useQueryClient()
 	/** accept / decline a friendly invite (id = match) or join request (id = request) */
 	const friendly = useMutation({
@@ -90,6 +92,7 @@ export function NotificationsPage() {
 			score: p.score ?? 'w/o',
 			when: fmtDateTime(p.scheduled_at ?? p.deadline_at),
 			court: p.court ? `, ${t('groups.court', { n: p.court }).toLowerCase()}` : '',
+			location: p.location ? `, ${p.location}` : '',
 			place: p.final_place ?? '—',
 		}
 		return t(`notifications.kind.${kind}`, vars)
@@ -175,6 +178,41 @@ export function NotificationsPage() {
 												{t('result.reject')}
 											</Button>
 											{respond.isError && (
+												<span className="text-xs text-danger">{t('common.error')}</span>
+											)}
+										</div>
+									)}
+									{open && kind === 'schedule_propose' && n.match_id && (
+										<div className="flex flex-wrap gap-2">
+											<Button
+												size="sm"
+												loading={respondSchedule.isPending}
+												onClick={() =>
+													respondSchedule.mutate({ matchId: n.match_id as string, accept: true })
+												}
+											>
+												{t('schedule.fits')}
+											</Button>
+											<Button
+												size="sm"
+												variant="secondary"
+												loading={respondSchedule.isPending}
+												onClick={() =>
+													respondSchedule.mutate({ matchId: n.match_id as string, accept: false })
+												}
+											>
+												{t('schedule.notFits')}
+											</Button>
+											{link && (
+												<Button
+													size="sm"
+													variant="ghost"
+													onClick={() => window.location.assign(link)}
+												>
+													{t('notifications.openTournament')}
+												</Button>
+											)}
+											{respondSchedule.isError && (
 												<span className="text-xs text-danger">{t('common.error')}</span>
 											)}
 										</div>

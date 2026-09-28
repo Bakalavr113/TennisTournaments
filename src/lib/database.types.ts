@@ -109,6 +109,53 @@ export type Database = {
 					},
 				]
 			}
+			match_schedule_proposals: {
+				Row: {
+					court: number | null
+					created_at: string
+					location: string | null
+					match_id: string
+					proposed_by: string
+					responded_by: string | null
+					scheduled_at: string
+					status: Database['public']['Enums']['proposal_status']
+					tournament_id: string | null
+					updated_at: string
+				}
+				Insert: {
+					court?: number | null
+					created_at?: string
+					location?: string | null
+					match_id: string
+					proposed_by: string
+					responded_by?: string | null
+					scheduled_at: string
+					status?: Database['public']['Enums']['proposal_status']
+					tournament_id?: string | null
+					updated_at?: string
+				}
+				Update: {
+					court?: number | null
+					created_at?: string
+					location?: string | null
+					match_id?: string
+					proposed_by?: string
+					responded_by?: string | null
+					scheduled_at?: string
+					status?: Database['public']['Enums']['proposal_status']
+					tournament_id?: string | null
+					updated_at?: string
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'match_schedule_proposals_match_id_fkey'
+						columns: ['match_id']
+						isOneToOne: true
+						referencedRelation: 'matches'
+						referencedColumns: ['id']
+					},
+				]
+			}
 			match_result_proposals: {
 				Row: {
 					created_at: string
@@ -1021,11 +1068,24 @@ export type Database = {
 				Args: { p_match_id: string; p_score: string; p_winner: string }
 				Returns: undefined
 			}
+			propose_match_schedule: {
+				Args: {
+					p_court?: number | null
+					p_location?: string | null
+					p_match_id: string
+					p_scheduled_at: string
+				}
+				Returns: undefined
+			}
 			register_participant: {
 				Args: { p_tournament: string; p_user_ids?: string[] }
 				Returns: string
 			}
 			respond_match_result: {
+				Args: { p_accept: boolean; p_match_id: string }
+				Returns: undefined
+			}
+			respond_match_schedule: {
 				Args: { p_accept: boolean; p_match_id: string }
 				Returns: undefined
 			}

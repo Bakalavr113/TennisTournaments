@@ -25,6 +25,9 @@ export type NotificationKind =
 	| 'friendly_expiring'
 	| 'friendly_expired'
 	| 'friendly_assigned'
+	| 'schedule_propose'
+	| 'schedule_accepted'
+	| 'schedule_declined'
 
 export type NotificationPayload = {
 	winner_id?: string
@@ -36,6 +39,7 @@ export type NotificationPayload = {
 	rejected_by?: string
 	scheduled_at?: string | null
 	court?: number | null
+	location?: string | null
 	final_place?: number | null
 	prize_places?: number
 	deadline_at?: string
@@ -143,6 +147,26 @@ export function useRespondResult() {
 	return useMutation({
 		mutationFn: async ({ matchId, accept }: { matchId: string; accept: boolean }) => {
 			const { error } = await supabase.rpc('respond_match_result', {
+				p_match_id: matchId,
+				p_accept: accept,
+			})
+			if (error) throw error
+		},
+		onSuccess: async () => {
+			await Promise.all([
+				qc.invalidateQueries({ queryKey: KEY }),
+				qc.invalidateQueries({ queryKey: ['tournaments'], exact: false }),
+			])
+		},
+	})
+}
+
+/** Opponent's (or an admin's) answer to a proposed match time. */
+export function useRespondSchedule() {
+	const qc = useQueryClient()
+	return useMutation({
+		mutationFn: async ({ matchId, accept }: { matchId: string; accept: boolean }) => {
+			const { error } = await supabase.rpc('respond_match_schedule', {
 				p_match_id: matchId,
 				p_accept: accept,
 			})

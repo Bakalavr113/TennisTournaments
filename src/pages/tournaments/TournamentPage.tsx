@@ -30,7 +30,7 @@ import { downloadIcs, googleCalendarUrl } from '../../lib/calendar'
 import { buildTournamentWorkbook, downloadWorkbook } from '../../lib/export'
 import { assignGroups, buildGroupMatches, decidedOrder } from '../../lib/groups'
 import { MESSENGERS, type Messenger, messengerLink } from '../../lib/messengers'
-import { useRespondResult } from '../../lib/notifications'
+import { fmtDateTime, useRespondResult, useRespondSchedule } from '../../lib/notifications'
 import { buildSideNames, membersOf, participantOfUser } from '../../lib/participants'
 import {
 	buildScheduleDoc,
@@ -42,10 +42,11 @@ import { assignSlots } from '../../lib/schedule'
 import { supabase } from '../../lib/supabase'
 import { Bracket, type NameMap } from './Bracket'
 import { GroupsView } from './GroupsView'
-import type { ProposalMap } from './matchState'
+import type { ProposalMap, ScheduleProposalMap } from './matchState'
 import { buildPairs, PairsPanel } from './PairsPanel'
 import { type Participant, ParticipantsPanel } from './ParticipantsPanel'
 import { Podium } from './Podium'
+import { ProposeScheduleModal } from './ProposeScheduleModal'
 import { ResultModal } from './ResultModal'
 import { ScheduleGrid } from './ScheduleGrid'
 import { ScheduleModal } from './ScheduleModal'
@@ -72,26 +73,33 @@ function useTournament(id: string, withLevels: boolean) {
 	return useQuery({
 		queryKey: ['tournaments', 'detail', id, withLevels],
 		queryFn: async () => {
-			const [tournamentRes, participantsRes, membersRes, matchesRes, proposalsRes] =
-				await Promise.all([
-					supabase.from('tournaments').select('*').eq('id', id).maybeSingle(),
-					supabase
-						.from('participants')
-						.select('id, kind, name, seed, final_place, is_reserve, group_no, registered_at')
-						.eq('tournament_id', id)
-						.order('registered_at'),
-					supabase
-						.from('participant_members')
-						.select('participant_id, user_id, role')
-						.eq('tournament_id', id),
-					supabase
-						.from('matches')
-						.select('*')
-						.eq('tournament_id', id)
-						.order('round')
-						.order('position'),
-					supabase.from('match_result_proposals').select('*').eq('tournament_id', id),
-				])
+			const [
+				tournamentRes,
+				participantsRes,
+				membersRes,
+				matchesRes,
+				proposalsRes,
+				scheduleProposalsRes,
+			] = await Promise.all([
+				supabase.from('tournaments').select('*').eq('id', id).maybeSingle(),
+				supabase
+					.from('participants')
+					.select('id, kind, name, seed, final_place, is_reserve, group_no, registered_at')
+					.eq('tournament_id', id)
+					.order('registered_at'),
+				supabase
+					.from('participant_members')
+					.select('participant_id, user_id, role')
+					.eq('tournament_id', id),
+				supabase
+					.from('matches')
+					.select('*')
+					.eq('tournament_id', id)
+					.order('round')
+					.order('position'),
+				supabase.from('match_result_proposals').select('*').eq('tournament_id', id),
+				supabase.from('match_schedule_proposals').select('*').eq('tournament_id', id),
+			])
 			if (tournamentRes.error) throw tournamentRes.error
 			if (participantsRes.error) throw participantsRes.error
 			if (membersRes.error) throw membersRes.error
@@ -130,6 +138,9 @@ function useTournament(id: string, withLevels: boolean) {
 			const proposals: ProposalMap = Object.fromEntries(
 				(proposalsRes.data ?? []).map((pr) => [pr.match_id, pr]),
 			)
+			const scheduleProposals: ScheduleProposalMap = Object.fromEntries(
+				(scheduleProposalsRes.data ?? []).map((pr) => [pr.match_id, pr]),
+			)
 			return {
 				tournament: tournamentRes.data,
 				participants,
@@ -140,6 +151,7 @@ function useTournament(id: string, withLevels: boolean) {
 				userNames,
 				levels,
 				proposals,
+				scheduleProposals,
 			}
 		},
 	})
@@ -171,6 +183,8 @@ export function TournamentPage() {
 	const { session, profile, isAdmin, profileComplete } = useAuth()
 	const [resultMatch, setResultMatch] = useState<MatchRow | null>(null)
 	const [scheduleMatch, setScheduleMatch] = useState<MatchRow | null>(null)
+	const [proposeMatch, setProposeMatch] = useState<MatchRow | null>(null)
+	const respondSchedule = useRespondSchedule()
 	const [mainTab, setMainTab] = useState<'bracket' | 'schedule'>('bracket')
 	const respond = useRespondResult()
 	const [contact, setContact] = useState<{ name: string; phone: string | null } | null>(null)
@@ -541,6 +555,7 @@ export function TournamentPage() {
 	const hasLower = matches.some((m) => m.stage === 'lower')
 	const anyResult = matches.some((m) => m.winner_side_id && m.status === 'finished')
 	const proposals = data?.proposals ?? {}
+	const scheduleProposals = data?.scheduleProposals ?? {}
 	const multiDay = !tournament.starts_at
 	const hasSchedule = matches.some((m) => m.scheduled_at || m.deadline_at)
 
@@ -674,6 +689,21 @@ export function TournamentPage() {
 					(m.side1_id === myParticipantId || m.side2_id === myParticipantId),
 			)
 		: undefined
+	// the time one of us proposed for my next match and the other has not answered yet
+	const mySchedule = myNextMatch ? scheduleProposals[myNextMatch.id] : undefined
+	const mySchedulePending = mySchedule?.status === 'pending' ? mySchedule : null
+	const fmtProposal = (p: {
+		scheduled_at: string
+		court: number | null
+		location: string | null
+	}) =>
+		[
+			fmtDateTime(p.scheduled_at),
+			p.court ? t('groups.court', { n: p.court }).toLowerCase() : null,
+			p.location,
+		]
+			.filter(Boolean)
+			.join(', ')
 	const myOpponentId = myNextMatch
 		? myNextMatch.side1_id === myParticipantId
 			? myNextMatch.side2_id
@@ -978,6 +1008,79 @@ export function TournamentPage() {
 							) : (
 								<span className="text-sm text-text-muted">{t('tournament.noPhone')}</span>
 							))}
+						{/* agreeing on a time: multi-day events only, the club sets the hours otherwise */}
+						{multiDay && tournament.status === 'active' && (
+							<div className="mt-2 flex flex-col gap-1.5">
+								{mySchedulePending ? (
+									mySchedulePending.proposed_by === myId ? (
+										<>
+											<span className="text-xs text-text-muted">
+												{t('schedule.proposed', { when: fmtProposal(mySchedulePending) })} ·{' '}
+												{t('schedule.awaitingAnswer')}
+											</span>
+											<div>
+												<Button
+													size="sm"
+													variant="secondary"
+													onClick={() => setProposeMatch(myNextMatch)}
+												>
+													{t('schedule.change')}
+												</Button>
+											</div>
+										</>
+									) : (
+										<>
+											<span className="text-xs text-text-muted">
+												{t('schedule.opponentProposes', { when: fmtProposal(mySchedulePending) })}
+											</span>
+											<div className="flex flex-wrap gap-2">
+												<Button
+													size="sm"
+													loading={respondSchedule.isPending}
+													onClick={() =>
+														respondSchedule.mutate({ matchId: myNextMatch.id, accept: true })
+													}
+												>
+													{t('schedule.fits')}
+												</Button>
+												<Button
+													size="sm"
+													variant="secondary"
+													loading={respondSchedule.isPending}
+													onClick={() =>
+														respondSchedule.mutate({ matchId: myNextMatch.id, accept: false })
+													}
+												>
+													{t('schedule.notFits')}
+												</Button>
+												<Button
+													size="sm"
+													variant="ghost"
+													onClick={() => setProposeMatch(myNextMatch)}
+												>
+													{t('schedule.proposeOther')}
+												</Button>
+											</div>
+											{respondSchedule.isError && (
+												<span className="text-xs text-danger">{t('common.error')}</span>
+											)}
+										</>
+									)
+								) : (
+									<div>
+										<Button
+											size="sm"
+											variant="secondary"
+											onClick={() => setProposeMatch(myNextMatch)}
+										>
+											{myNextMatch.scheduled_at
+												? t('schedule.proposeOther')
+												: t('schedule.propose')}
+										</Button>
+									</div>
+								)}
+							</div>
+						)}
 					</div>
 					{myProposal ? (
 						participantOfUser(members, myProposal.proposal.proposed_by) === myParticipantId ? (
@@ -1311,6 +1414,19 @@ export function TournamentPage() {
 						if (tournament.starts_at) optimise.mutate(undefined)
 					}}
 					mode={isAdmin ? 'submit' : 'propose'}
+				/>
+			)}
+			{proposeMatch && (
+				<ProposeScheduleModal
+					match={proposeMatch}
+					names={names}
+					courts={tournament.courts}
+					initial={
+						scheduleProposals[proposeMatch.id]?.status === 'pending'
+							? scheduleProposals[proposeMatch.id]
+							: undefined
+					}
+					onClose={() => setProposeMatch(null)}
 				/>
 			)}
 			{scheduleMatch && (
