@@ -166,7 +166,7 @@ export function TournamentPage() {
 	const [scheduleMatch, setScheduleMatch] = useState<MatchRow | null>(null)
 	const [mainTab, setMainTab] = useState<'bracket' | 'schedule'>('bracket')
 	const respond = useRespondResult()
-	const [contact, setContact] = useState<{ name: string; phone: string } | null>(null)
+	const [contact, setContact] = useState<{ name: string; phone: string | null } | null>(null)
 	const [confirmRegenerate, setConfirmRegenerate] = useState(false)
 	const [confirmStart, setConfirmStart] = useState(false)
 	const [showGrid, setShowGrid] = useState(false)
@@ -937,11 +937,14 @@ export function TournamentPage() {
 								.filter(Boolean)
 								.join(' · ')}
 						</span>
-						{contact && (
-							<a href={`tel:+${contact.phone.replace(/\D/g, '')}`} className="text-sm text-primary">
-								{contact.phone.startsWith('+') ? contact.phone : `+${contact.phone}`}
-							</a>
-						)}
+						{contact &&
+							(contact.phone ? (
+								<a href={`tel:${contact.phone}`} className="text-sm text-primary">
+									{contact.phone}
+								</a>
+							) : (
+								<span className="text-sm text-text-muted">{t('tournament.noPhone')}</span>
+							))}
 					</div>
 					{myProposal ? (
 						participantOfUser(members, myProposal.proposal.proposed_by) === myParticipantId ? (

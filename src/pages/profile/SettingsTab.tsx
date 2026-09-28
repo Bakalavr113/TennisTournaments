@@ -1,8 +1,18 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { AvatarUpload, Badge, Button, Card, Input, Modal, RadioCards } from '../../components/ui'
+import {
+	AvatarUpload,
+	Badge,
+	Button,
+	Card,
+	Input,
+	Modal,
+	PhoneInput,
+	RadioCards,
+} from '../../components/ui'
+import { normalizeUaDigits } from '../../components/ui/PhoneInput'
 import { type Profile, useAuth } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
 
@@ -18,6 +28,22 @@ export function SettingsTab({ profile }: { profile: Profile }) {
 	const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url)
 	const [confirmOpen, setConfirmOpen] = useState(false)
 	const [saved, setSaved] = useState(false)
+	// phone lives in its own owner-only table, so it is not part of `profile`
+	const [digits, setDigits] = useState<string | null>(null)
+	const { data: contact } = useQuery({
+		queryKey: ['profile-contact', profile.id],
+		queryFn: async () => {
+			const { data, error } = await supabase
+				.from('profile_contacts')
+				.select('phone')
+				.eq('user_id', profile.id)
+				.maybeSingle()
+			if (error) throw error
+			return data?.phone ?? ''
+		},
+	})
+	const phoneDigits = digits ?? normalizeUaDigits(contact ?? '')
+	const phoneValid = phoneDigits.length === 0 || phoneDigits.length === 9
 
 	useEffect(() => {
 		if (!saved) return
@@ -37,9 +63,15 @@ export function SettingsTab({ profile }: { profile: Profile }) {
 				})
 				.eq('id', profile.id)
 			if (error) throw error
+			const { error: contactError } = await supabase.from('profile_contacts').upsert({
+				user_id: profile.id,
+				phone: phoneDigits.length === 9 ? `+380${phoneDigits}` : null,
+			})
+			if (contactError) throw contactError
 		},
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ['profile'] })
+			await queryClient.invalidateQueries({ queryKey: ['profile-contact'] })
 			setSaved(true)
 		},
 	})
@@ -55,7 +87,7 @@ export function SettingsTab({ profile }: { profile: Profile }) {
 		},
 	})
 
-	const valid = firstName.trim() && lastName.trim() && gender
+	const valid = firstName.trim() && lastName.trim() && gender && phoneValid
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -94,6 +126,13 @@ export function SettingsTab({ profile }: { profile: Profile }) {
 						onChange={setGender}
 						columns={3}
 					/>
+					<PhoneInput
+						label={t('onboarding.phoneOptional')}
+						value={phoneDigits}
+						onChange={setDigits}
+						error={!phoneValid ? t('auth.invalidPhone') : undefined}
+					/>
+					<p className="text-xs text-text-muted">{t('onboarding.phoneHint')}</p>
 					{save.isError && <p className="text-sm text-danger">{t('common.error')}</p>}
 					<div className="flex items-center gap-3">
 						<Button type="submit" loading={save.isPending} disabled={!valid}>

@@ -628,6 +628,24 @@ export type Database = {
 					},
 				]
 			}
+			profile_contacts: {
+				Row: {
+					phone: string | null
+					updated_at: string
+					user_id: string
+				}
+				Insert: {
+					phone?: string | null
+					updated_at?: string
+					user_id: string
+				}
+				Update: {
+					phone?: string | null
+					updated_at?: string
+					user_id?: string
+				}
+				Relationships: []
+			}
 			profiles: {
 				Row: {
 					avatar_url: string | null
@@ -993,7 +1011,7 @@ export type Database = {
 				Returns: {
 					first_name: string
 					last_name: string
-					phone: string
+					phone: string | null
 					user_id: string
 				}[]
 			}
