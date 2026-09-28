@@ -1,22 +1,22 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { Area } from 'react-easy-crop'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../../lib/supabase'
+import { AvatarCropModal } from './AvatarCropModal'
 import { UserIcon } from './icons'
 import { Spinner } from './Spinner'
 
-/** Center-crops the image to a square and resizes to `size`px JPEG. */
-async function resizeToSquare(file: File, size = 512): Promise<Blob> {
-	const bitmap = await createImageBitmap(file)
-	const side = Math.min(bitmap.width, bitmap.height)
-	const sx = (bitmap.width - side) / 2
-	const sy = (bitmap.height - side) / 2
+/** Cuts `area` (source pixels) out of the image and resizes it to a `size`px square JPEG. */
+async function cropToSquare(src: string, area: Area, size = 512): Promise<Blob> {
+	const image = new Image()
+	image.src = src
+	await image.decode()
 	const canvas = document.createElement('canvas')
 	canvas.width = size
 	canvas.height = size
 	const ctx = canvas.getContext('2d')
 	if (!ctx) throw new Error('canvas 2d context unavailable')
-	ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, size, size)
-	bitmap.close()
+	ctx.drawImage(image, area.x, area.y, area.width, area.height, 0, 0, size, size)
 	return new Promise((resolve, reject) => {
 		canvas.toBlob(
 			(blob) => (blob ? resolve(blob) : reject(new Error('toBlob failed'))),
@@ -39,12 +39,30 @@ export function AvatarUpload({ userId, value, onChange, size = 96 }: AvatarUploa
 	const inputRef = useRef<HTMLInputElement>(null)
 	const [uploading, setUploading] = useState(false)
 	const [error, setError] = useState(false)
+	/** object URL of the picked file while the crop dialog is open */
+	const [pending, setPending] = useState<string | null>(null)
+	const pendingRef = useRef<string | null>(null)
+	pendingRef.current = pending
 
-	const pick = async (file: File) => {
+	// a leftover object URL after unmount is a leak; the happy paths revoke their own
+	useEffect(
+		() => () => {
+			if (pendingRef.current) URL.revokeObjectURL(pendingRef.current)
+		},
+		[],
+	)
+
+	const cancel = () => {
+		if (pending) URL.revokeObjectURL(pending)
+		setPending(null)
+	}
+
+	const upload = async (src: string, area: Area) => {
+		setPending(null)
 		setUploading(true)
 		setError(false)
 		try {
-			const blob = await resizeToSquare(file)
+			const blob = await cropToSquare(src, area)
 			const path = `${userId}/avatar.jpg`
 			const { error: uploadError } = await supabase.storage
 				.from('avatars')
@@ -56,6 +74,7 @@ export function AvatarUpload({ userId, value, onChange, size = 96 }: AvatarUploa
 		} catch {
 			setError(true)
 		} finally {
+			URL.revokeObjectURL(src)
 			setUploading(false)
 		}
 	}
@@ -99,10 +118,16 @@ export function AvatarUpload({ userId, value, onChange, size = 96 }: AvatarUploa
 				className="hidden"
 				onChange={(e) => {
 					const file = e.target.files?.[0]
-					if (file) pick(file)
+					if (file) {
+						setError(false)
+						setPending(URL.createObjectURL(file))
+					}
 					e.target.value = ''
 				}}
 			/>
+			{pending && (
+				<AvatarCropModal src={pending} onCancel={cancel} onDone={(area) => upload(pending, area)} />
+			)}
 		</div>
 	)
 }
