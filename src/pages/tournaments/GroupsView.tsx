@@ -100,10 +100,10 @@ export function GroupsView({
 															<img
 																src={names[row.id]?.avatar ?? ''}
 																alt=""
-																className="hidden size-6 rounded-full object-cover sm:block"
+																className="hidden size-6 shrink-0 rounded-full object-cover sm:block"
 															/>
 														) : (
-															<span className="hidden size-6 items-center justify-center rounded-full bg-surface-2 text-text-muted sm:flex">
+															<span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-text-muted sm:flex">
 																<UserIcon size={12} />
 															</span>
 														)}

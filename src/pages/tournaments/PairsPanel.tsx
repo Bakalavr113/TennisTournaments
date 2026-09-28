@@ -165,10 +165,10 @@ export function PairsPanel({
 													<img
 														src={names[uid]?.avatar ?? ''}
 														alt=""
-														className="size-6 rounded-full object-cover"
+														className="size-6 shrink-0 rounded-full object-cover"
 													/>
 												) : (
-													<span className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-text-muted">
+													<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-text-muted">
 														<UserIcon size={12} />
 													</span>
 												)}

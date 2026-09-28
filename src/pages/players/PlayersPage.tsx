@@ -248,6 +248,7 @@ export function PlayersPage() {
 
 	const query = search.trim().toLowerCase()
 	const filtered = (players ?? [])
+		.filter((p) => p.is_onboarding_finished)
 		.filter(
 			(p) => !query || `${p.first_name ?? ''} ${p.last_name ?? ''}`.toLowerCase().includes(query),
 		)

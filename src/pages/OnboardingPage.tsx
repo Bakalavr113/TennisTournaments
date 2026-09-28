@@ -137,7 +137,7 @@ export function OnboardingPage() {
 						onChange={setDigits}
 						error={submitted && !phoneValid ? t('auth.invalidPhone') : undefined}
 					/>
-					<p className="text-xs text-text-muted">{t('onboarding.phoneHint')}</p>
+					<p className="text-xs text-text-muted">{t('onboarding.phoneOnboardingHint')}</p>
 
 					{save.isError && <p className="text-sm text-danger">{t('common.error')}</p>}
 
