@@ -15,7 +15,8 @@
 		"build:dev": "tsc -b && vite build --mode development",
 		"preview:dev": "vite preview --mode development",
 		"test:e2e": "playwright test",
-		"test:e2e:ui": "playwright test --ui"
+		"test:e2e:ui": "playwright test --ui",
+		"email:templates": "node --experimental-strip-types scripts/build-email-templates.ts"
 	},
 	"dependencies": {
 		"@supabase/supabase-js": "^2.112.3",

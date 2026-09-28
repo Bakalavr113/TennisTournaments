@@ -5,7 +5,7 @@
 	},
 	"files": {
 		"ignoreUnknown": true,
-		"includes": ["src/**", "*.ts", "*.json", "index.html"]
+		"includes": ["src/**", "scripts/**", "supabase/functions/**", "*.ts", "*.json", "index.html"]
 	},
 	"formatter": {
 		"enabled": true,

@@ -1,4 +1,5 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
+import { escapeHtml, renderEmail } from '../_shared/email.ts'
 
 /**
  * A message left in «Зв'язатися» lands in `contact_messages` and nowhere else — somebody has to
@@ -19,13 +20,6 @@ type ContactMessage = {
 	created_at: string
 	user_id: string | null
 }
-
-const escape = (text: string) =>
-	text
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
 
 /** an email address in the «contact» field is worth a Reply-To; a phone number is not */
 const emailIn = (contact: string | null) => {
@@ -72,11 +66,18 @@ Deno.serve(async (req: Request) => {
 	const contact = record.contact?.trim() || '—'
 	const signedIn = record.user_id ? 'так' : 'ні'
 
-	const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;color:#14211a;">
-  <p style="margin:0 0 4px;"><b>${escape(record.name)}</b> — ${escape(contact)}</p>
-  <p style="margin:0 0 16px;font-size:13px;color:#8a9a93;">${escape(when)} · у застосунку: ${signedIn}</p>
-  <div style="white-space:pre-wrap;line-height:1.55;border-left:3px solid #317d44;padding-left:12px;">${escape(record.message)}</div>
-</div>`
+	const html = renderEmail({
+		preheader: record.message.slice(0, 120),
+		title: `Звернення від ${escapeHtml(record.name)}`,
+		body: [
+			`<b>${escapeHtml(contact)}</b><br><span style="font-size:13px;color:#9099a5;">${escapeHtml(when)} · у застосунку: ${signedIn}</span>`,
+			`<span style="display:block;white-space:pre-wrap;padding-left:14px;border-left:3px solid #4eb068;">${escapeHtml(record.message)}</span>`,
+		],
+		afterButton: emailIn(record.contact)
+			? ['Відповідь на цей лист піде прямо людині, яка написала.']
+			: ['Людина не залишила email, тож відповісти можна лише за вказаним контактом.'],
+		footer: "Цей лист надіслано клубу автоматично: хтось заповнив форму «Зв'язатися» на сайті.",
+	})
 
 	const response = await fetch('https://api.brevo.com/v3/smtp/email', {
 		method: 'POST',
