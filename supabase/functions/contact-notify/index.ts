@@ -1,0 +1,90 @@
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
+
+/**
+ * A message left in «Зв'язатися» lands in `contact_messages` and nowhere else — somebody has to
+ * remember to look. This turns each row into an email to the club, sent through the same Brevo
+ * account the auth emails use.
+ *
+ * Called by a trigger on the table, not by a browser: there is no JWT, so the caller proves
+ * itself with a shared secret header instead (`verify_jwt` is off for that reason).
+ *
+ * Needs four secrets: BREVO_API_KEY, CONTACT_TO, CONTACT_FROM, CONTACT_HOOK_SECRET.
+ */
+
+type ContactMessage = {
+	id: string
+	name: string
+	contact: string | null
+	message: string
+	created_at: string
+	user_id: string | null
+}
+
+const escape = (text: string) =>
+	text
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+
+/** an email address in the «contact» field is worth a Reply-To; a phone number is not */
+const emailIn = (contact: string | null) => {
+	const found = contact?.match(/[^\s<>@]+@[^\s<>@.]+\.[^\s<>@]+/)
+	return found ? found[0] : null
+}
+
+Deno.serve(async (req: Request) => {
+	if (req.method !== 'POST') return new Response('method not allowed', { status: 405 })
+
+	const secret = Deno.env.get('CONTACT_HOOK_SECRET')
+	if (!secret || req.headers.get('x-webhook-secret') !== secret) {
+		return new Response('forbidden', { status: 403 })
+	}
+
+	const apiKey = Deno.env.get('BREVO_API_KEY')
+	const to = Deno.env.get('CONTACT_TO')
+	const from = Deno.env.get('CONTACT_FROM')
+	if (!apiKey || !to || !from) {
+		console.error('missing BREVO_API_KEY, CONTACT_TO or CONTACT_FROM')
+		return new Response('not configured', { status: 500 })
+	}
+
+	const { record } = (await req.json()) as { record?: ContactMessage }
+	if (!record?.message) return new Response('no record', { status: 400 })
+
+	const when = new Date(record.created_at ?? Date.now()).toLocaleString('uk-UA', {
+		dateStyle: 'short',
+		timeStyle: 'short',
+		timeZone: 'Europe/Kyiv',
+	})
+	const contact = record.contact?.trim() || '—'
+	const signedIn = record.user_id ? 'так' : 'ні'
+
+	const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;color:#14211a;">
+  <p style="margin:0 0 4px;"><b>${escape(record.name)}</b> — ${escape(contact)}</p>
+  <p style="margin:0 0 16px;font-size:13px;color:#8a9a93;">${escape(when)} · у застосунку: ${signedIn}</p>
+  <div style="white-space:pre-wrap;line-height:1.55;border-left:3px solid #317d44;padding-left:12px;">${escape(record.message)}</div>
+</div>`
+
+	const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+		method: 'POST',
+		headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+		body: JSON.stringify({
+			sender: { email: from, name: 'Transcarpatia Tennis' },
+			to: [{ email: to }],
+			// answering goes straight back to the person, when they left an address
+			...(emailIn(record.contact) ? { replyTo: { email: emailIn(record.contact) } } : {}),
+			subject: `Звернення від ${record.name}`,
+			htmlContent: html,
+			textContent: `${record.name} — ${contact}\n${when}\n\n${record.message}`,
+		}),
+	})
+
+	if (!response.ok) {
+		console.error('brevo refused', response.status, await response.text())
+		return new Response('send failed', { status: 502 })
+	}
+	return new Response(JSON.stringify({ sent: true }), {
+		headers: { 'content-type': 'application/json' },
+	})
+})
