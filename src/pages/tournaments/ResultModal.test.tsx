@@ -96,3 +96,93 @@ describe('<ResultModal>', () => {
 		)
 	})
 })
+
+describe('<ResultModal> with a pending proposal (admin)', () => {
+	const proposal = {
+		match_id: 'm1',
+		tournament_id: 't1',
+		proposed_by: 'u-a',
+		winner_side_id: 'a',
+		score: '6:4 6:4',
+		status: 'pending',
+		responded_by: null,
+		created_at: '',
+		updated_at: '',
+	} as const
+
+	it('shows who proposed what and confirms through respond_match_result', async () => {
+		const user = userEvent.setup()
+		rpc.mockClear()
+		const onClose = vi.fn()
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				<ResultModal
+					match={match}
+					names={names}
+					userNames={{ 'u-a': { name: 'Андрій', avatar: null } }}
+					proposal={proposal as never}
+					gamesPerSet={6}
+					setsToWin={2}
+					onClose={onClose}
+				/>
+			</QueryClientProvider>,
+		)
+		expect(
+			screen.getByText(
+				i18n.t('result.playerProposed', { by: 'Андрій', winner: 'Андрій', score: '6:4 6:4' }),
+			),
+		).toBeInTheDocument()
+		await user.click(screen.getByRole('button', { name: i18n.t('result.confirm') }))
+		await waitFor(() =>
+			expect(rpc).toHaveBeenCalledWith('respond_match_result', {
+				p_match_id: 'm1',
+				p_accept: true,
+			}),
+		)
+		await waitFor(() => expect(onClose).toHaveBeenCalled())
+	})
+
+	it('rejecting keeps the modal open so the admin can enter the score by hand', async () => {
+		const user = userEvent.setup()
+		rpc.mockClear()
+		const onClose = vi.fn()
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				<ResultModal
+					match={match}
+					names={names}
+					proposal={proposal as never}
+					gamesPerSet={6}
+					setsToWin={2}
+					onClose={onClose}
+				/>
+			</QueryClientProvider>,
+		)
+		await user.click(screen.getByRole('button', { name: i18n.t('result.reject') }))
+		await waitFor(() =>
+			expect(rpc).toHaveBeenCalledWith('respond_match_result', {
+				p_match_id: 'm1',
+				p_accept: false,
+			}),
+		)
+		expect(onClose).not.toHaveBeenCalled()
+		expect(screen.getAllByPlaceholderText('6:4').length).toBeGreaterThan(0)
+	})
+
+	it('a player proposing never sees the admin block', () => {
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				<ResultModal
+					match={match}
+					names={names}
+					proposal={proposal as never}
+					mode="propose"
+					gamesPerSet={6}
+					setsToWin={2}
+					onClose={vi.fn()}
+				/>
+			</QueryClientProvider>,
+		)
+		expect(screen.queryByRole('button', { name: i18n.t('result.confirm') })).toBeNull()
+	})
+})

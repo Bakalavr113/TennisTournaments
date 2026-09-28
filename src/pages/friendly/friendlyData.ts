@@ -259,11 +259,14 @@ export function useFriendlyEvent(matchId: string) {
 			const { members, userNames } = await loadSides(
 				[match.side1_id, match.side2_id].filter((x): x is string => !!x),
 			)
-			const { data: requests } = await supabase
-				.from('friendly_requests')
-				.select('*')
-				.eq('match_id', matchId)
-				.eq('status', 'pending')
+			const [{ data: requests }, { data: proposal }] = await Promise.all([
+				supabase
+					.from('friendly_requests')
+					.select('*')
+					.eq('match_id', matchId)
+					.eq('status', 'pending'),
+				supabase.from('match_result_proposals').select('*').eq('match_id', matchId).maybeSingle(),
+			])
 			const requesterIds = (requests ?? []).map((r) => r.requested_by)
 			const missing = requesterIds.filter((id) => !userNames[id])
 			if (missing.length > 0) {
@@ -316,6 +319,8 @@ export function useFriendlyEvent(matchId: string) {
 				side1: side(match.side1_id),
 				side2: side(match.side2_id),
 				requests: (requests ?? []) as FriendlyRequest[],
+				/** a result one side entered, waiting for the other side (or an admin) */
+				proposal: proposal ?? null,
 				userNames,
 				stats,
 			}

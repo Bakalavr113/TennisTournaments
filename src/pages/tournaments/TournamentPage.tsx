@@ -1254,6 +1254,8 @@ export function TournamentPage() {
 				<ResultModal
 					match={resultMatch}
 					names={names}
+					userNames={userNames}
+					proposal={isAdmin ? proposals[resultMatch.id] : undefined}
 					gamesPerSet={tournament.games_per_set}
 					setsToWin={tournament.sets_to_win}
 					onClose={() => setResultMatch(null)}

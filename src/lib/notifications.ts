@@ -8,6 +8,7 @@ export type NotificationKind =
 	| 'result_confirm'
 	| 'result_confirmed'
 	| 'result_rejected'
+	| 'result_rejected_admin'
 	| 'result_dispute'
 	| 'reserve_promoted'
 	| 'draw_generated'

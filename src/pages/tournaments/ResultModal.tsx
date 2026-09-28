@@ -3,9 +3,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Modal, ScoreInput } from '../../components/ui'
 import type { MatchRow } from '../../lib/bracket'
+import { useRespondResult } from '../../lib/notifications'
 import { emptySet, formatScore, matchWinner, type SetEntry } from '../../lib/score'
 import { supabase } from '../../lib/supabase'
 import type { NameMap } from './Bracket'
+import type { ProposalRow } from './matchState'
 
 export function ResultModal({
 	match,
@@ -15,9 +17,15 @@ export function ResultModal({
 	onClose,
 	onSaved,
 	mode = 'submit',
+	proposal,
+	userNames = {},
 }: {
 	match: MatchRow
 	names: NameMap
+	/** a player's result awaiting the opponent — an admin may confirm or reject it here */
+	proposal?: ProposalRow
+	/** names of users (who proposed), as opposed to sides */
+	userNames?: NameMap
 	gamesPerSet: number
 	setsToWin: number
 	onClose: () => void
@@ -35,6 +43,20 @@ export function ResultModal({
 	const p2 = match.side2_id ?? ''
 	const scoreWinner = matchWinner(sets, gamesPerSet, setsToWin)
 	const winnerSide = walkover ? woWinner : scoreWinner
+	const pending = mode === 'submit' && proposal?.status === 'pending' ? proposal : null
+	const respond = useRespondResult()
+	const decide = (accept: boolean) =>
+		respond.mutate(
+			{ matchId: match.id, accept },
+			{
+				onSuccess: () => {
+					if (accept) {
+						onSaved?.()
+						onClose()
+					}
+				},
+			},
+		)
 
 	const save = useMutation({
 		mutationFn: async () => {
@@ -80,6 +102,32 @@ export function ResultModal({
 		>
 			<div className="flex flex-col gap-3">
 				{mode === 'propose' && <p className="text-sm text-text-muted">{t('result.proposeHint')}</p>}
+				{pending && (
+					<div className="flex flex-col gap-2 rounded-(--radius-md) border border-accent/40 bg-accent/10 p-3 text-sm">
+						<span>
+							{t('result.playerProposed', {
+								by: userNames[pending.proposed_by]?.name ?? '—',
+								winner: names[pending.winner_side_id]?.name ?? '—',
+								score: pending.score ?? 'w/o',
+							})}
+						</span>
+						<span className="text-xs text-text-muted">{t('result.adminDecideHint')}</span>
+						<div className="flex gap-2">
+							<Button size="sm" loading={respond.isPending} onClick={() => decide(true)}>
+								{t('result.confirm')}
+							</Button>
+							<Button
+								size="sm"
+								variant="secondary"
+								loading={respond.isPending}
+								onClick={() => decide(false)}
+							>
+								{t('result.reject')}
+							</Button>
+						</div>
+						{respond.isError && <span className="text-xs text-danger">{t('common.error')}</span>}
+					</div>
+				)}
 				{!walkover && (
 					<ScoreInput
 						sets={sets}

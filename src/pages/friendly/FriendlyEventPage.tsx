@@ -16,6 +16,7 @@ import {
 	Spinner,
 } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
+import { useRespondResult } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
 import { FriendlyResultModal } from './FriendlyResultModal'
 import { fmtDuration, fmtWhen, useFriendlyEvent, useInvalidateFriendly } from './friendlyData'
@@ -26,10 +27,11 @@ export function FriendlyEventPage() {
 	const { t } = useTranslation()
 	const { id = '' } = useParams()
 	const navigate = useNavigate()
-	const { session, profile, profileComplete } = useAuth()
+	const { session, profile, profileComplete, isAdmin } = useAuth()
 	const myId = session?.user.id
 	const { data, isLoading } = useFriendlyEvent(id)
 	const invalidate = useInvalidateFriendly()
+	const respond = useRespondResult()
 	const [resultOpen, setResultOpen] = useState(false)
 	const [assignId, setAssignId] = useState('')
 	const [picking, setPicking] = useState<1 | 2 | null>(null)
@@ -129,7 +131,7 @@ export function FriendlyEventPage() {
 		)
 	}
 
-	const { match, side1, side2, requests, userNames, stats, capacity } = data
+	const { match, side1, side2, requests, userNames, stats, capacity, proposal } = data
 	// я завжди ліворуч: якщо я у другій стороні — сторони міняються місцями
 	const iAmSide2 = side2.some((p) => p.user_id === myId)
 	const mineSide = iAmSide2 ? side2 : side1
@@ -148,6 +150,11 @@ export function FriendlyEventPage() {
 	const myJoin = requests.find((r) => r.kind === 'join' && r.requested_by === myId)
 	const joinRequests = requests.filter((r) => r.kind === 'join')
 	const seeking = !match.side2_id
+	// рахунок уже внесено однією стороною і він чекає на відповідь
+	const pending = match.status === 'scheduled' && proposal?.status === 'pending' ? proposal : null
+	const mineProposed = !!pending && pending.proposed_by === myId
+	const proposedByMySide =
+		!!pending && (iAmSide2 ? side2 : side1).some((p) => p.user_id === pending.proposed_by)
 	const canAct = !!session && profileComplete && !profile?.is_banned
 	const myLevel = profile?.level_singles ?? null
 	const gated =
@@ -157,7 +164,11 @@ export function FriendlyEventPage() {
 	// вікно, поки можна доповнити матч (вказати суперника): 72 год від згоди
 	const windowOpen = !match.deadline_at || new Date(match.deadline_at).getTime() > Date.now()
 	const busy =
-		join.isPending || respondJoin.isPending || respondInvite.isPending || cancel.isPending
+		join.isPending ||
+		respondJoin.isPending ||
+		respondInvite.isPending ||
+		cancel.isPending ||
+		respond.isPending
 	// гостьова сторона = сторона без учасників
 	const anonSide = !!match.side2_id && side2.length === 0
 	const inMatch = new Set([...side1, ...side2].map((p) => p.user_id))
@@ -277,7 +288,48 @@ export function FriendlyEventPage() {
 								</Button>
 							</>
 						)}
-						{(isHost || isOpponent) && !finished && (
+						{pending && (
+							<div className="flex w-full flex-col gap-2 text-sm">
+								<span className="text-text-muted">
+									{t('result.playerProposed', {
+										by: userNames[pending.proposed_by]?.name ?? '—',
+										winner:
+											pending.winner_side_id === match.side1_id
+												? (side1[0]?.name ?? t('friendly.guest'))
+												: (side2[0]?.name ?? t('friendly.guest')),
+										score: pending.score ?? 'w/o',
+									})}
+								</span>
+								{/* суперник відповідає як гравець; адмін — за будь-яку сторону */}
+								{(isAdmin || ((isHost || isOpponent) && !proposedByMySide)) && !mineProposed ? (
+									<div className="flex gap-2">
+										<Button
+											loading={respond.isPending}
+											onClick={() =>
+												respond.mutate({ matchId: id, accept: true }, { onSuccess: invalidate })
+											}
+										>
+											{t('result.confirm')}
+										</Button>
+										<Button
+											variant="secondary"
+											loading={respond.isPending}
+											onClick={() =>
+												respond.mutate({ matchId: id, accept: false }, { onSuccess: invalidate })
+											}
+										>
+											{t('result.reject')}
+										</Button>
+									</div>
+								) : (
+									<Badge tone="accent">{t('result.awaitingOpponent')}</Badge>
+								)}
+								{respond.isError && (
+									<span className="text-xs text-danger">{t('common.error')}</span>
+								)}
+							</div>
+						)}
+						{(isHost || isOpponent) && !finished && !pending && (
 							<Button size="lg" onClick={() => setResultOpen(true)}>
 								{t('result.propose')}
 							</Button>

@@ -33,7 +33,7 @@ type Tab = 'board' | 'mine'
 /** Мої товариські матчі: запрошення, запити до моїх івентів, рахунок. */
 function MyMatches() {
 	const { t } = useTranslation()
-	const { session } = useAuth()
+	const { session, isAdmin } = useAuth()
 	const myId = session?.user.id
 	const { data } = useMyFriendly(myId)
 	const respond = useRespondResult()
@@ -200,10 +200,11 @@ function MyMatches() {
 														</Button>
 													</>
 												)}
-												{m.status === 'scheduled' && pending && !mineProposed && (
+												{m.status === 'scheduled' && pending && (!mineProposed || isAdmin) && (
 													<>
 														<span className="min-w-0 flex-1 truncate text-xs text-text-muted">
-															{t('result.opponentProposed', {
+															{t('result.playerProposed', {
+																by: userNames[pr.proposed_by]?.name ?? '—',
 																winner: names[pr.winner_side_id]?.name ?? '—',
 																score: pr.score ?? 'w/o',
 															})}

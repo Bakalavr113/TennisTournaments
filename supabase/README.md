@@ -131,3 +131,7 @@
 
 7. **Перевірка.** `select count(*) from public.participants;` (0), `select * from public.player_ratings limit 1;` (порожньо), Advisors → Security без ERROR, і живий смоук: реєстрація → онбординг → створення турніру → генерація сітки → внесення результату.
    Advisors на 2026-09-04: один ERROR `security_definer_view` на `public_player_names` і WARN-и `authenticated_security_definer_function_executable` на RPC — і те, й інше навмисне (в'юха дає гостям читати імена, RPC самі перевіряють права через `auth.uid()`). Окремо WARN «Leaked Password Protection Disabled» — варто увімкнути в Auth → Policies, коли підключимо реальних юзерів.
+
+## Міграція 28.09 (адмін відповідає на pending-результат)
+
+`20260928110000_admin_responds_to_proposal.sql` — `respond_match_result` тепер приймає й адміна: підтвердження записує результат і сповіщає обидві сторони; відхилення закриває пропозицію без спору (сповіщення `result_rejected_admin` тому, хто вносив), адмін вносить результат вручну в тій самій модалці. Застосовано на dev 28.09.2026; прод — виконати файл.
