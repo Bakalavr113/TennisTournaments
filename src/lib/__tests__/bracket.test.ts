@@ -174,6 +174,22 @@ describe('seedingOrder', () => {
 			expect(order[2].id).toBe('p3')
 		}
 	})
+
+	it('byes follow seed numbers even when the bye line cuts through a tier', () => {
+		// 43 players in a 64 draw → 21 byes; 25 seeds, so tier 17–32 holds seeds on both sides of the line
+		const seen = new Set<string>()
+		for (let k = 0; k < 60; k++) {
+			const draw = generateSingleElimDraw('t', players(43, 25))
+			const byes = draw
+				.filter((m) => m.round === 1 && m.status === 'walkover')
+				.map((m) => m.winner_side_id)
+			expect(new Set(byes)).toEqual(new Set(Array.from({ length: 21 }, (_, i) => `p${i + 1}`)))
+			// the lot still works inside each side of the line: seeds 17–21 swap positions
+			const r1 = draw.filter((m) => m.round === 1)
+			seen.add(String(r1.find((m) => m.winner_side_id === 'p17')?.position))
+		}
+		expect(seen.size).toBeGreaterThan(1)
+	})
 })
 
 describe('places & ladders', () => {

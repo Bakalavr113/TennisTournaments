@@ -72,18 +72,28 @@ export function rankOrder(players: DrawSide[]): DrawSide[] {
  *    when no seeds are marked;
  * 2. positions INSIDE a tier are drawn by lot (ITF rule): seeds 3 and 4 swap quarters at random,
  *    5–8 their eighths, etc. Seeds always stay ahead of unseeded players within a tier.
+ * The first `byes` places of the order get a bye. When that boundary cuts through a tier, the lot
+ * runs on each side of it separately — a bye goes to the stronger by rank (seed 18 before 25),
+ * never to whoever the lot happened to lift.
  */
-export function seedingOrder(players: DrawSide[]): DrawSide[] {
+export function seedingOrder(players: DrawSide[], byes = 0): DrawSide[] {
 	const order = rankOrder(players)
+	const lot = (start: number, end: number) => {
+		const part = order.slice(start, end)
+		const seeds = shuffle(part.filter((p) => p.seed !== null))
+		const rest = shuffle(part.filter((p) => p.seed === null))
+		order.splice(start, part.length, ...seeds, ...rest)
+	}
 	for (
 		let tierStart = 2, tierSize = 2;
 		tierStart < order.length;
 		tierStart += tierSize, tierSize *= 2
 	) {
-		const tier = order.slice(tierStart, tierStart + tierSize)
-		const seeds = shuffle(tier.filter((p) => p.seed !== null))
-		const rest = shuffle(tier.filter((p) => p.seed === null))
-		order.splice(tierStart, tier.length, ...seeds, ...rest)
+		const tierEnd = Math.min(tierStart + tierSize, order.length)
+		if (byes > tierStart && byes < tierEnd) {
+			lot(tierStart, byes)
+			lot(byes, tierEnd)
+		} else lot(tierStart, tierEnd)
 	}
 	return order
 }
@@ -177,7 +187,7 @@ export function generateSingleElimDraw(
 	const size = nextPow2(Math.max(players.length, 2))
 	const totalRounds = roundsFor(size)
 	const order = seedOrder(size)
-	const ranked = seedingOrder(players)
+	const ranked = seedingOrder(players, size - players.length)
 
 	// slot → player (null = bye)
 	const slots: (string | null)[] = order.map((seedNo) =>

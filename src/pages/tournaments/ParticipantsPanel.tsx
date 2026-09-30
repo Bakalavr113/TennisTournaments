@@ -94,7 +94,8 @@ export function ParticipantsPanel({
 		},
 		onSuccess: invalidate,
 	})
-	const maxSeeds = Math.min(players.length, maxSeedsLimit ?? 16)
+	// no fixed cap: an elimination draw spreads any number of seeds by tier (1–2, 3–4, 5–8 …)
+	const maxSeeds = Math.min(players.length, maxSeedsLimit ?? players.length)
 
 	const row = (player: Participant, index: number, inReserve: boolean) => {
 		const info = names[player.user_id]
