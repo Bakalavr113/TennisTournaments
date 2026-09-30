@@ -129,8 +129,9 @@ export function Bracket({
 				return section === 'top' ? m.position < inRound / 2 : m.position >= inRound / 2
 			})
 	const rounds = Array.from(new Set(main.map((m) => m.round))).sort((a, b) => a - b)
-	// each round doubles the slot height so pair midpoints line up with the next round's card
-	const BASE = 104
+	// each round doubles the slot height so pair midpoints line up with the next round's card;
+	// the card is ~90px tall, the rest of the slot is the breathing room between matches
+	const BASE = 128
 	const now = Date.now()
 	const fmt = (iso: string) =>
 		new Date(iso).toLocaleString('uk-UA', {
@@ -154,7 +155,7 @@ export function Bracket({
 				/>
 			)}
 			<div className="-mx-4 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6">
-				<div className="flex min-w-max gap-6">
+				<div className="flex min-w-max gap-10">
 					{rounds.map((round, roundIndex) => {
 						const inRound = main
 							.filter((m) => m.round === round)
@@ -166,9 +167,7 @@ export function Bracket({
 						return (
 							<div key={round} className="flex w-56 flex-col">
 								<div className="mb-3 text-center text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-									{key === 'of'
-										? t('bracket.roundOf', { n: fullRoundSize * 2 })
-										: t(`bracket.${key}`)}
+									{key === 'of' ? t('bracket.roundOf', { n: fullRoundSize }) : t(`bracket.${key}`)}
 								</div>
 								<div className="flex flex-col">
 									{inRound.map((match) => {
@@ -191,7 +190,7 @@ export function Bracket({
 												{roundIndex > 0 && (
 													<span
 														aria-hidden
-														className="absolute top-1/2 -left-3 w-3 border-t border-border"
+														className="absolute top-1/2 -left-5 w-5 border-t border-border"
 													/>
 												)}
 												{/* connector out to next round: horizontal + half vertical to the pair midpoint */}
@@ -199,11 +198,11 @@ export function Bracket({
 													<>
 														<span
 															aria-hidden
-															className="absolute top-1/2 -right-3 w-3 border-t border-border"
+															className="absolute top-1/2 -right-5 w-5 border-t border-border"
 														/>
 														<span
 															aria-hidden
-															className={`absolute -right-3 w-px bg-border ${
+															className={`absolute -right-5 w-px bg-border ${
 																match.position % 2 === 0 ? 'top-1/2 bottom-0' : 'top-0 bottom-1/2'
 															}`}
 														/>

@@ -616,7 +616,7 @@ export function TournamentPage() {
 			roundLabel: (round, total) => {
 				const key = roundLabelKey(2 ** (total - round))
 				return key === 'of'
-					? t('bracket.roundOf', { n: 2 ** (total - round + 1) })
+					? t('bracket.roundOf', { n: 2 ** (total - round) })
 					: t(`bracket.${key}`)
 			},
 		})
@@ -635,9 +635,7 @@ export function TournamentPage() {
 		placement: (n) => t('bracket.forPlace', { n }),
 		roundLabel: (round, total) => {
 			const key = roundLabelKey(2 ** (total - round))
-			return key === 'of'
-				? t('bracket.roundOf', { n: 2 ** (total - round + 1) })
-				: t(`bracket.${key}`)
+			return key === 'of' ? t('bracket.roundOf', { n: 2 ** (total - round) }) : t(`bracket.${key}`)
 		},
 		walkover: 'w/o',
 		scheduleTitle: t('pdf.scheduleTitle'),

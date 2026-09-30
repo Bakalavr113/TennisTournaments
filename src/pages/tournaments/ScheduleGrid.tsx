@@ -29,9 +29,7 @@ export function ScheduleGrid({
 		placement: (n: number) => t('bracket.forPlace', { n }),
 		roundLabel: (round: number, total: number) => {
 			const key = roundLabelKey(2 ** (total - round))
-			return key === 'of'
-				? t('bracket.roundOf', { n: 2 ** (total - round + 1) })
-				: t(`bracket.${key}`)
+			return key === 'of' ? t('bracket.roundOf', { n: 2 ** (total - round) }) : t(`bracket.${key}`)
 		},
 	}
 
