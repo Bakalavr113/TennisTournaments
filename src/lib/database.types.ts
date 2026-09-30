@@ -988,6 +988,15 @@ export type Database = {
 				Args: { p_match_id: string; p_side: number; p_user: string }
 				Returns: undefined
 			}
+			admin_create_player: {
+				Args: {
+					p_first_name: string
+					p_gender: Database['public']['Enums']['gender_type']
+					p_last_name: string
+					p_phone?: string
+				}
+				Returns: string
+			}
 			admin_list_user_phones: {
 				Args: never
 				Returns: {
