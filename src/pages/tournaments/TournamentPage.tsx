@@ -195,6 +195,8 @@ export function TournamentPage() {
 	const [bracketView, setBracketView] = useState<string>('main')
 	/** «проставити орієнтовні години» — off leaves matches without a time, just an order */
 	const [withHours, setWithHours] = useState(true)
+	/** «кошик як посів» — off: only explicit seeds rank players, the rest is a pure lot */
+	const [byLevel, setByLevel] = useState(false)
 
 	const { data, isLoading } = useTournament(id, !!session)
 	const invalidate = () =>
@@ -222,17 +224,21 @@ export function TournamentPage() {
 		tournament?.format === 'elim_consolation' ||
 		!!(tournament?.format_config as { placement_matches?: boolean } | null)?.placement_matches
 
-	/** Sides that play: singles players or complete pairs, with fair-placement level. */
+	/**
+	 * Sides that play: singles players or complete pairs. With «кошик як посів» off, every
+	 * unseeded side gets no level, so seeds alone rank the field and the rest is drawn by lot.
+	 */
 	const drawEntities = (): DrawSide[] => {
 		const doubles = data?.tournament?.discipline === 'doubles'
 		const members = data?.members ?? []
 		const levels = data?.levels ?? {}
 		return (data?.participants ?? [])
 			.filter((p) => !p.is_reserve)
-			.flatMap((p) => {
+			.flatMap((p): DrawSide[] => {
 				const ms = membersOf(members, p.id)
+				if (doubles && ms.length !== 2) return [] // a pair still waiting for a partner does not play
+				if (!byLevel) return [{ id: p.id, seed: p.seed, level: null }]
 				if (doubles) {
-					if (ms.length !== 2) return [] // a pair still waiting for a partner does not play
 					const lv = ms.map((m) => levels[m.user_id]?.doubles)
 					return [
 						{
@@ -1346,6 +1352,20 @@ export function TournamentPage() {
 							n: entityCount,
 						})}
 					</p>
+					<label className="flex items-start gap-2 text-sm">
+						<input
+							type="checkbox"
+							className="mt-1"
+							checked={byLevel}
+							onChange={(e) => setByLevel(e.target.checked)}
+						/>
+						<span>
+							{t('tournament.drawByLevel')}
+							<span className="block text-xs text-text-muted">
+								{t('tournament.drawByLevelHint')}
+							</span>
+						</span>
+					</label>
 					{tournament.starts_at && (
 						<label className="flex items-start gap-2 text-sm">
 							<input
