@@ -1,4 +1,4 @@
-import { utils, writeFile } from 'xlsx'
+import type { Borders, Workbook, Worksheet } from 'exceljs'
 import type { NameMap } from '../pages/tournaments/Bracket'
 import type { MatchRow } from './bracket'
 
@@ -44,7 +44,11 @@ export type ExportLabels = {
 		winner: string
 		court: string
 		time: string
+		status: string
+		deadline: string
 	}
+	/** what a match row says about where it stands */
+	statuses: { finished: string; walkover: string; scheduled: string; pending: string }
 	yes: string
 	stages: Record<string, string>
 	placement: (n: number) => string
@@ -56,22 +60,294 @@ export type ExportLabels = {
 
 const fmtDate = (iso: string | null) =>
 	iso ? new Date(iso).toLocaleString('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }) : ''
+const fmtDay = (iso: string | null) =>
+	iso ? new Date(iso).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' }) : ''
+
+// palette — the app's court green for headers, quiet greys for everything already decided
+const GREEN = 'FF317D44'
+const GREEN_SOFT = 'FFE8F3EB'
+const GREY = 'FF9CA3AF'
+const LINE = 'FF4B5563'
+const RED = 'FFC0392B'
+
+/** round-1 «плюс»: one side walks through without a match (or nobody at all, in a placement draw) */
+const isBye = (m: MatchRow | undefined) =>
+	!!m && m.status === 'walkover' && (!m.side1_id || !m.side2_id)
+
+export type GridCell = {
+	text: string
+	/** the line the name sits on */
+	line?: boolean
+	/** the vertical stroke joining a pair into the next round */
+	join?: boolean
+	/** decided in this cell's next match: won / lost */
+	won?: boolean
+	lost?: boolean
+}
 
 /**
- * Tournament as an Excel workbook: info sheet, participants (sorted by place) and every match.
- * Pure data → workbook; the caller decides on the file name / download.
+ * A bracket as a grid of cells, one column per round plus the winner's. Slot k of column r sits
+ * on row 2^r·(2k+1) − 1, so a winner lands exactly between the two lines it came from; the rows
+ * in between carry the vertical «join». Round-1 byes are left out: that player starts in round 2.
+ * Row 0 holds the round names.
  */
-export function buildTournamentWorkbook(
+export function bracketGrid(
+	matches: MatchRow[],
+	names: NameMap,
+	seeds: Record<string, number>,
+	L: Pick<ExportLabels, 'roundLabel'>,
+): GridCell[][] {
+	const rounds = Array.from(new Set(matches.map((m) => m.round))).sort((a, b) => a - b)
+	const R = rounds.length
+	const size = 2 ** R
+	const inRound = (r: number) =>
+		matches.filter((m) => m.round === rounds[r]).sort((a, b) => a.position - b.position)
+	const nameOf = (id: string) =>
+		`${names[id]?.name ?? '—'}${seeds[id] != null ? ` (${seeds[id]})` : ''}`
+	const HEAD = 2
+	const grid: GridCell[][] = Array.from({ length: HEAD + 2 * size - 1 }, () =>
+		Array.from({ length: R + 1 }, () => ({ text: '' })),
+	)
+	const row = (r: number, k: number) => HEAD + 2 ** r * (2 * k + 1) - 1
+	rounds.forEach((round, r) => {
+		grid[0][r] = { text: L.roundLabel(round, R) }
+	})
+
+	for (let r = 0; r <= R; r++) {
+		const count = size / 2 ** r
+		for (let k = 0; k < count; k++) {
+			if (r === 0 && isBye(inRound(0)[Math.floor(k / 2)])) continue
+			let id: string | null | undefined
+			let score = ''
+			if (r === 0) {
+				const m = inRound(0)[Math.floor(k / 2)]
+				id = k % 2 === 0 ? m?.side1_id : m?.side2_id
+			} else {
+				const m = inRound(r - 1)[k]
+				id = m?.winner_side_id
+				// a bye is not a walkover: nobody gave the match up, there was none
+				score = isBye(m) ? '' : m?.status === 'walkover' ? 'w/o' : (m?.score ?? '')
+			}
+			// how this name fared in the match it plays next
+			const next = r < R ? inRound(r)[Math.floor(k / 2)] : undefined
+			const decided = !!next?.winner_side_id && next.status !== 'walkover'
+			grid[row(r, k)][r] = {
+				text: id ? `${nameOf(id)}${score ? `   ${score}` : ''}` : '',
+				line: true,
+				won: r === R || (decided && next?.winner_side_id === id),
+				lost: decided && !!id && next?.winner_side_id !== id,
+			}
+		}
+		if (r === R) break
+		for (let i = 0; i < count / 2; i++) {
+			if (r === 0 && isBye(inRound(0)[i])) continue
+			for (let y = row(r, 2 * i) + 1; y <= row(r, 2 * i + 1); y++) grid[y][r].join = true
+		}
+	}
+	// the winner's column only matters once there is a winner
+	if (!grid.some((cells) => cells[R].text)) for (const cells of grid) cells[R] = { text: '' }
+	return grid
+}
+
+const thin = { style: 'thin' as const, color: { argb: LINE } }
+
+function styleHeader(ws: Worksheet, rowNo: number, cols: number) {
+	const row = ws.getRow(rowNo)
+	for (let c = 1; c <= cols; c++) {
+		const cell = row.getCell(c)
+		cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+		cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GREEN } }
+		cell.alignment = { vertical: 'middle' }
+	}
+	row.height = 20
+}
+
+function titleRows(ws: Worksheet, title: string, subtitle: string) {
+	ws.getCell('A1').value = title
+	ws.getCell('A1').font = { bold: true, size: 14 }
+	ws.getCell('A2').value = subtitle
+	ws.getCell('A2').font = { color: { argb: 'FF6B7280' } }
+}
+
+function bracketSheet(
+	wb: Workbook,
+	name: string,
+	title: string,
+	matches: MatchRow[],
+	names: NameMap,
+	seeds: Record<string, number>,
+	L: ExportLabels,
+) {
+	const grid = bracketGrid(matches, names, seeds, L)
+	const cols = grid[0].length
+	const ws = wb.addWorksheet(name, {
+		views: [{ state: 'frozen', ySplit: 3, showGridLines: false }],
+		pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+	})
+	titleRows(ws, title, name)
+	ws.columns = Array.from({ length: cols }, () => ({ width: 30 }))
+	const TOP = 3 // sheet row of the grid's round-name row
+	grid.forEach((cells, y) => {
+		const row = ws.getRow(TOP + y)
+		row.height = 15
+		cells.forEach((cellDef, x) => {
+			const cell = row.getCell(x + 1)
+			if (cellDef.text) cell.value = cellDef.text
+			const border: Partial<Borders> = {}
+			if (cellDef.line) border.bottom = thin
+			if (cellDef.join) border.right = thin
+			if (Object.keys(border).length) cell.border = border
+			cell.alignment = { vertical: 'bottom', indent: 1 }
+			if (cellDef.won) cell.font = { bold: true }
+			else if (cellDef.lost) cell.font = { color: { argb: GREY } }
+		})
+	})
+	// round names over the columns (the winner's column has none)
+	const head = ws.getRow(TOP)
+	for (let c = 1; c <= cols; c++) {
+		if (!head.getCell(c).value) continue
+		head.getCell(c).font = { bold: true, color: { argb: 'FFFFFFFF' } }
+		head.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GREEN } }
+		head.getCell(c).border = {}
+	}
+	head.height = 20
+}
+
+/**
+ * Tournament as an Excel workbook built for a quick read: the draw first, drawn with real lines;
+ * then every match with its state and deadline (filters on, header frozen), the roster, each
+ * placement draw, and the tournament details last. exceljs is loaded on demand.
+ */
+export async function buildTournamentWorkbook(
 	tournament: ExportTournament,
 	players: ExportPlayer[],
 	matches: MatchRow[],
 	names: NameMap,
 	L: ExportLabels,
-) {
-	const wb = utils.book_new()
+): Promise<Workbook> {
+	const { default: ExcelJS } = await import('exceljs')
+	const wb = new ExcelJS.Workbook()
+	wb.creator = tournament.title
 	const name = (id: string | null) => (id ? (names[id]?.name ?? '—') : '')
+	const seeds = Object.fromEntries(
+		players.flatMap((p) => (p.seed != null ? [[p.id, p.seed] as const] : [])),
+	)
+	const used = new Set<string>()
+	const brackets = bracketsForSheets(matches, L)
 
-	const info = [
+	// 1. the main draw
+	const [main, ...placementDraws] = brackets
+	if (main) {
+		bracketSheet(wb, sheetName(main.label, used), tournament.title, main.matches, names, seeds, L)
+	}
+
+	// 2. matches — the list to filter by player, round or state
+	const bracketKey = (m: MatchRow) => `${m.stage}:${m.placement_from ?? ''}`
+	const totalRounds: Record<string, number> = {}
+	for (const m of matches) {
+		if (m.stage === 'group') continue
+		totalRounds[bracketKey(m)] = Math.max(totalRounds[bracketKey(m)] ?? 0, m.round)
+	}
+	const stageOrder = (m: MatchRow) =>
+		m.stage === 'group' ? 0 : m.stage === 'main' ? 1 : 2 + (m.placement_from ?? 0)
+	const listed = matches
+		.filter((m) => (m.side1_id || m.side2_id) && !isBye(m))
+		.sort(
+			(a, b) =>
+				stageOrder(a) - stageOrder(b) ||
+				(a.group_no ?? 0) - (b.group_no ?? 0) ||
+				a.round - b.round ||
+				a.position - b.position,
+		)
+	const ms = wb.addWorksheet(sheetName(L.sheets.matches, used), {
+		views: [{ state: 'frozen', ySplit: 1 }],
+	})
+	ms.columns = [
+		{ header: L.matches.stage, width: 16 },
+		{ header: L.matches.round, width: 14 },
+		{ header: L.matches.player1, width: 28 },
+		{ header: L.matches.player2, width: 28 },
+		{ header: L.matches.score, width: 16 },
+		{ header: L.matches.winner, width: 28 },
+		{ header: L.matches.status, width: 18 },
+		{ header: L.matches.deadline, width: 12 },
+		{ header: L.matches.time, width: 18 },
+		{ header: L.matches.court, width: 7 },
+	]
+	styleHeader(ms, 1, 10)
+	const now = Date.now()
+	for (const m of listed) {
+		const row = ms.addRow([
+			m.stage === 'group'
+				? `${L.stages.group ?? ''} ${m.group_no ?? ''}`.trim()
+				: m.placement_from
+					? L.placement(m.placement_from)
+					: (L.stages[m.stage] ?? m.stage),
+			m.stage === 'group' ? m.round : L.roundLabel(m.round, totalRounds[bracketKey(m)] ?? m.round),
+			name(m.side1_id),
+			name(m.side2_id),
+			m.score ?? (m.status === 'walkover' ? 'w/o' : ''),
+			name(m.winner_side_id),
+			L.statuses[m.status as keyof ExportLabels['statuses']] ?? m.status,
+			m.status === 'scheduled' ? fmtDay(m.deadline_at) : '',
+			fmtDate(m.scheduled_at),
+			m.court ?? '',
+		])
+		const done = m.status === 'finished' || m.status === 'walkover'
+		if (done) {
+			row.eachCell((c) => {
+				c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GREEN_SOFT } }
+			})
+			row.getCell(6).font = { bold: true }
+		} else if (m.status === 'scheduled') {
+			row.getCell(7).font = { bold: true }
+			if (m.deadline_at && new Date(m.deadline_at).getTime() < now)
+				row.getCell(8).font = { bold: true, color: { argb: RED } }
+		} else {
+			row.getCell(7).font = { color: { argb: GREY } }
+		}
+	}
+	ms.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 10 } }
+
+	// 3. roster
+	const ps = wb.addWorksheet(sheetName(L.sheets.players, used), {
+		views: [{ state: 'frozen', ySplit: 1 }],
+	})
+	ps.columns = [
+		{ header: L.players.place, width: 8 },
+		{ header: L.players.player, width: 34 },
+		{ header: L.players.seed, width: 8 },
+		{ header: L.players.group, width: 8 },
+		{ header: L.players.reserve, width: 9 },
+	]
+	styleHeader(ps, 1, 5)
+	const sortedPlayers = [...players].sort(
+		(a, b) =>
+			(a.final_place ?? 9999) - (b.final_place ?? 9999) ||
+			(a.seed ?? 9999) - (b.seed ?? 9999) ||
+			name(a.id).localeCompare(name(b.id), 'uk'),
+	)
+	for (const p of sortedPlayers) {
+		const row = ps.addRow([
+			p.final_place ?? '',
+			name(p.id),
+			p.seed ?? '',
+			p.group_no || '',
+			p.is_reserve ? L.yes : '',
+		])
+		if (p.is_reserve) row.font = { color: { argb: GREY } }
+	}
+	ps.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 5 } }
+
+	// 4. placement draws
+	for (const b of placementDraws) {
+		bracketSheet(wb, sheetName(b.label, used), tournament.title, b.matches, names, seeds, L)
+	}
+
+	// 5. tournament details
+	const is = wb.addWorksheet(sheetName(L.sheets.info, used))
+	is.columns = [{ width: 22 }, { width: 70 }]
+	const info: [string, string | number][] = [
 		[L.info.title, tournament.title],
 		[L.info.status, L.status(tournament.status)],
 		[L.info.starts_at, fmtDate(tournament.starts_at)],
@@ -83,93 +359,10 @@ export function buildTournamentWorkbook(
 		[L.info.courts, tournament.courts ?? ''],
 		[L.info.rules, tournament.rules ?? ''],
 	]
-	const infoSheet = utils.aoa_to_sheet(info)
-	infoSheet['!cols'] = [{ wch: 22 }, { wch: 60 }]
-	utils.book_append_sheet(wb, infoSheet, L.sheets.info)
-
-	const sortedPlayers = [...players].sort(
-		(a, b) =>
-			(a.final_place ?? 9999) - (b.final_place ?? 9999) ||
-			(a.seed ?? 9999) - (b.seed ?? 9999) ||
-			name(a.id).localeCompare(name(b.id), 'uk'),
-	)
-	const playersSheet = utils.json_to_sheet(
-		sortedPlayers.map((p) => ({
-			[L.players.place]: p.final_place ?? '',
-			[L.players.player]: name(p.id),
-			[L.players.seed]: p.seed ?? '',
-			[L.players.group]: p.group_no || '',
-			[L.players.reserve]: p.is_reserve ? L.yes : '',
-		})),
-	)
-	playersSheet['!cols'] = [{ wch: 8 }, { wch: 40 }, { wch: 7 }, { wch: 7 }, { wch: 8 }]
-	utils.book_append_sheet(wb, playersSheet, L.sheets.players)
-
-	const bracketKey = (m: MatchRow) => `${m.stage}:${m.placement_from ?? ''}`
-	const totalRounds: Record<string, number> = {}
-	for (const m of matches) {
-		if (m.stage === 'group') continue
-		totalRounds[bracketKey(m)] = Math.max(totalRounds[bracketKey(m)] ?? 0, m.round)
-	}
-	const stageOrder = (m: MatchRow) =>
-		m.stage === 'group'
-			? 0
-			: m.stage === 'main' && !m.placement_from
-				? 1
-				: 2 + (m.placement_from ?? 0)
-	const sortedMatches = [...matches]
-		.filter((m) => m.side1_id || m.side2_id)
-		.sort(
-			(a, b) =>
-				stageOrder(a) - stageOrder(b) ||
-				(a.group_no ?? 0) - (b.group_no ?? 0) ||
-				a.round - b.round ||
-				a.position - b.position,
-		)
-	const matchesSheet = utils.json_to_sheet(
-		sortedMatches.map((m) => ({
-			[L.matches.stage]:
-				m.stage === 'group'
-					? L.stages.group
-					: m.placement_from
-						? L.placement(m.placement_from)
-						: (L.stages[m.stage] ?? m.stage),
-			[L.matches.group]: m.stage === 'group' ? (m.group_no ?? '') : '',
-			[L.matches.round]:
-				m.stage === 'group'
-					? m.round
-					: L.roundLabel(m.round, totalRounds[bracketKey(m)] ?? m.round),
-			[L.matches.player1]: name(m.side1_id),
-			[L.matches.player2]: name(m.side2_id),
-			[L.matches.score]: m.score ?? (m.status === 'walkover' ? 'w/o' : ''),
-			[L.matches.winner]: name(m.winner_side_id),
-			[L.matches.court]: m.court ?? '',
-			[L.matches.time]: fmtDate(m.scheduled_at),
-		})),
-	)
-	matchesSheet['!cols'] = [
-		{ wch: 16 },
-		{ wch: 6 },
-		{ wch: 14 },
-		{ wch: 28 },
-		{ wch: 28 },
-		{ wch: 16 },
-		{ wch: 28 },
-		{ wch: 6 },
-		{ wch: 18 },
-	]
-	utils.book_append_sheet(wb, matchesSheet, L.sheets.matches)
-
-	// one sheet per bracket, drawn the way the printed draw is: rounds as columns, pairs joined
-	const seeds = Object.fromEntries(
-		players.flatMap((p) => (p.seed != null ? [[p.id, p.seed] as const] : [])),
-	)
-	const used = new Set(wb.SheetNames)
-	for (const b of bracketsForSheets(matches, L)) {
-		const sheet = utils.aoa_to_sheet(bracketGrid(b.matches, names, seeds, L))
-		const R = new Set(b.matches.map((m) => m.round)).size
-		sheet['!cols'] = Array.from({ length: 2 * R + 1 }, (_, c) => ({ wch: c % 2 === 0 ? 26 : 2 }))
-		utils.book_append_sheet(wb, sheet, sheetName(b.label, used))
+	for (const pair of info) {
+		const row = is.addRow(pair)
+		row.getCell(1).font = { bold: true }
+		row.getCell(2).alignment = { wrapText: true, vertical: 'top' }
 	}
 	return wb
 }
@@ -205,69 +398,16 @@ function bracketsForSheets(matches: MatchRow[], L: ExportLabels) {
 	return out
 }
 
-/** round-1 «плюс»: one side walks through without a match (or nobody at all, in a placement draw) */
-const isBye = (m: MatchRow | undefined) =>
-	!!m && m.status === 'walkover' && (!m.side1_id || !m.side2_id)
-
-/**
- * A bracket as a text grid. Column 2r holds round r+1's entrants (the last one the winner),
- * column 2r+1 the ┐ │ ├ ┘ joining each pair to the line it feeds. Slot k of column r sits on
- * row 2^r·(2k+1) − 1, so a winner lands exactly between the two lines it came from.
- */
-export function bracketGrid(
-	matches: MatchRow[],
-	names: NameMap,
-	seeds: Record<string, number>,
-	L: Pick<ExportLabels, 'roundLabel'>,
-): string[][] {
-	const rounds = Array.from(new Set(matches.map((m) => m.round))).sort((a, b) => a - b)
-	const R = rounds.length
-	const size = 2 ** R
-	const inRound = (r: number) =>
-		matches.filter((m) => m.round === rounds[r]).sort((a, b) => a.position - b.position)
-	const nameOf = (id: string) =>
-		`${names[id]?.name ?? '—'}${seeds[id] != null ? ` (${seeds[id]})` : ''}`
-	const HEAD = 2
-	const grid: string[][] = Array.from({ length: HEAD + 2 * size - 1 }, () =>
-		Array.from({ length: 2 * R + 1 }, () => ''),
-	)
-	const row = (r: number, k: number) => HEAD + 2 ** r * (2 * k + 1) - 1
-	rounds.forEach((round, r) => {
-		grid[0][2 * r] = L.roundLabel(round, R)
+/** Hand the browser the workbook as an .xlsx file. */
+export async function downloadWorkbook(wb: Workbook, fileName: string) {
+	const buffer = await wb.xlsx.writeBuffer()
+	const blob = new Blob([buffer], {
+		type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 	})
-
-	for (let r = 0; r <= R; r++) {
-		const count = size / 2 ** r
-		for (let k = 0; k < count; k++) {
-			const bye = r === 0 && isBye(inRound(0)[Math.floor(k / 2)])
-			if (bye) continue // the player starts on the round-2 line
-			let text = ''
-			if (r === 0) {
-				const m = inRound(0)[Math.floor(k / 2)]
-				const id = k % 2 === 0 ? m?.side1_id : m?.side2_id
-				text = id ? nameOf(id) : '________'
-			} else {
-				const m = inRound(r - 1)[k]
-				const score = isBye(m) ? '' : m?.status === 'walkover' ? 'w/o' : (m?.score ?? '')
-				text = m?.winner_side_id
-					? `${nameOf(m.winner_side_id)}${score ? `  ${score}` : ''}`
-					: '________'
-			}
-			grid[row(r, k)][2 * r] = text
-		}
-		if (r === R) break
-		for (let i = 0; i < count / 2; i++) {
-			if (r === 0 && isBye(inRound(0)[i])) continue
-			const a = row(r, 2 * i)
-			const b = row(r, 2 * i + 1)
-			const mid = row(r + 1, i)
-			for (let y = a; y <= b; y++)
-				grid[y][2 * r + 1] = y === a ? '┐' : y === b ? '┘' : y === mid ? '├' : '│'
-		}
-	}
-	return grid
-}
-
-export function downloadWorkbook(wb: ReturnType<typeof utils.book_new>, fileName: string) {
-	writeFile(wb, fileName.replace(/[\\/:*?"<>|]+/g, '-'))
+	const url = URL.createObjectURL(blob)
+	const a = document.createElement('a')
+	a.href = url
+	a.download = fileName.replace(/[\\/:*?"<>|]+/g, '-')
+	a.click()
+	setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

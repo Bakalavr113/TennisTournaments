@@ -568,9 +568,9 @@ export function TournamentPage() {
 	const multiDay = !tournament.starts_at
 	const hasSchedule = matches.some((m) => m.scheduled_at || m.deadline_at)
 
-	const exportXlsx = () => {
+	const exportXlsx = async () => {
 		if (!tournament) return
-		const wb = buildTournamentWorkbook(tournament, [...players, ...reserve], matches, names, {
+		const wb = await buildTournamentWorkbook(tournament, [...players, ...reserve], matches, names, {
 			sheets: {
 				info: t('export.sheetInfo'),
 				players: t('export.sheetPlayers'),
@@ -605,6 +605,14 @@ export function TournamentPage() {
 				winner: t('export.winner'),
 				court: t('export.court'),
 				time: t('export.time'),
+				status: t('export.status'),
+				deadline: t('export.deadline'),
+			},
+			statuses: {
+				finished: t('export.statusFinished'),
+				walkover: t('export.statusWalkover'),
+				scheduled: t('export.statusScheduled'),
+				pending: t('export.statusPending'),
 			},
 			yes: t('export.yes'),
 			stages: {
@@ -623,7 +631,7 @@ export function TournamentPage() {
 					: t(`bracket.${key}`)
 			},
 		})
-		downloadWorkbook(wb, `${tournament.title}.xlsx`)
+		await downloadWorkbook(wb, `${tournament.title}.xlsx`)
 	}
 
 	const pdfLabels: PdfScheduleLabels = {

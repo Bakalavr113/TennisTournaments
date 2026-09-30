@@ -663,7 +663,12 @@
 		"stageMain": "Основна сітка",
 		"stageLower": "Нижня сітка",
 		"stageGroup": "Групи",
-		"multiDay": "Багатоденний"
+		"multiDay": "Багатоденний",
+		"deadline": "Дедлайн",
+		"statusFinished": "Зіграно",
+		"statusWalkover": "Неявка (w/o)",
+		"statusScheduled": "Можна грати",
+		"statusPending": "Чекає суперника"
 	},
 	"friendly": {
 		"title": "Товариські матчі",
