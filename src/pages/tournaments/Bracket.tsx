@@ -8,10 +8,13 @@ import type { ProposalMap } from './matchState'
 type Section = 'top' | 'bottom' | 'final'
 
 export type NameMap = Record<string, { name: string; avatar: string | null }>
+/** seed number by side (participant) id; unseeded sides are absent */
+export type SeedMap = Record<string, number>
 
 function PlayerLine({
 	id,
 	names,
+	seeds,
 	isWinner,
 	isMe,
 	finished,
@@ -19,6 +22,7 @@ function PlayerLine({
 }: {
 	id: string | null
 	names: NameMap
+	seeds: SeedMap
 	isWinner: boolean
 	isMe: boolean
 	finished: boolean
@@ -47,6 +51,15 @@ function PlayerLine({
 			} ${isMe ? 'bg-primary/10' : ''}`}
 		>
 			<span className="truncate">{label}</span>
+			{id && seeds[id] != null && (
+				// inline-block keeps the loser's strike-through off the seed number
+				<span
+					className="inline-block shrink-0 text-[11px] font-normal not-italic text-text-muted tabular-nums"
+					title={t('bracket.seed')}
+				>
+					⭐{seeds[id]}
+				</span>
+			)}
 		</div>
 	)
 }
@@ -89,6 +102,7 @@ function MatchMeta({
 export function Bracket({
 	matches,
 	names,
+	seeds = {},
 	myId,
 	onMatchClick,
 	onSchedule,
@@ -98,6 +112,8 @@ export function Bracket({
 }: {
 	matches: MatchRow[]
 	names: NameMap
+	/** «⭐3» next to a seeded side's name */
+	seeds?: SeedMap
 	myId?: string
 	/** admin: open result entry for a scheduled match */
 	onMatchClick?: (match: MatchRow) => void
@@ -218,6 +234,7 @@ export function Bracket({
 													<PlayerLine
 														id={match.side1_id}
 														names={names}
+														seeds={seeds}
 														isWinner={
 															!!match.winner_side_id && match.winner_side_id === match.side1_id
 														}
@@ -229,6 +246,7 @@ export function Bracket({
 													<PlayerLine
 														id={match.side2_id}
 														names={names}
+														seeds={seeds}
 														isWinner={
 															!!match.winner_side_id && match.winner_side_id === match.side2_id
 														}

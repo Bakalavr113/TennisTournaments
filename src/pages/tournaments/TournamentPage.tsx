@@ -40,7 +40,7 @@ import {
 } from '../../lib/pdf'
 import { assignSlots } from '../../lib/schedule'
 import { supabase } from '../../lib/supabase'
-import { Bracket, type NameMap } from './Bracket'
+import { Bracket, type NameMap, type SeedMap } from './Bracket'
 import { GroupsView } from './GroupsView'
 import type { ProposalMap, ScheduleProposalMap } from './matchState'
 import { buildPairs, PairsPanel } from './PairsPanel'
@@ -536,6 +536,9 @@ export function TournamentPage() {
 		: []
 	// names of SIDES (participant ids) — brackets, matches, podium, export
 	const names: NameMap = data?.names ?? {}
+	const seeds: SeedMap = Object.fromEntries(
+		(data?.participants ?? []).flatMap((p) => (p.seed != null ? [[p.id, p.seed]] : [])),
+	)
 	// names of USERS — roster panels, proposals
 	const userNames: NameMap = data?.userNames ?? {}
 	/** singles roster rows: a side + the user behind it */
@@ -794,6 +797,7 @@ export function TournamentPage() {
 				placementFrom={active.placementFrom}
 				matches={matches}
 				names={names}
+				seeds={seeds}
 				myId={myParticipantId}
 				onMatchClick={onMatchClick}
 				onSchedule={onSchedule}
