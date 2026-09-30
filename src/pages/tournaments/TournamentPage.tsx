@@ -641,6 +641,9 @@ export function TournamentPage() {
 			return key === 'of' ? t('bracket.roundOf', { n: 2 ** (total - round) }) : t(`bracket.${key}`)
 		},
 		walkover: 'w/o',
+		topHalf: t('bracket.topHalf'),
+		bottomHalf: t('bracket.bottomHalf'),
+		finalStage: t('bracket.finalStage'),
 		scheduleTitle: t('pdf.scheduleTitle'),
 		timeCol: t('pdf.timeCol'),
 		court: (n) => t('groups.court', { n }),

@@ -199,6 +199,56 @@ describe('buildTournamentDoc', () => {
 		expect(texts(doc.content)).toContain('A  6:0')
 	})
 
+	it('starts a bye on the round-2 line, with its seed and without a «w/o»', () => {
+		const doc = buildTournamentDoc(
+			tournament,
+			[{ ...player('a', null), seed: 1 }, player('b', null), player('c', null)],
+			[
+				match({
+					id: 'bye',
+					stage: 'main',
+					round: 1,
+					position: 0,
+					side1_id: 'a',
+					winner_side_id: 'a',
+					status: 'walkover',
+					next_match_id: 'f',
+				}),
+				match({ id: 'r1', stage: 'main', round: 1, position: 1, side1_id: 'b', side2_id: 'c' }),
+				match({ id: 'f', stage: 'main', round: 2, side1_id: 'a', status: 'pending' }),
+			],
+			names,
+			L,
+		)
+		const printed = texts(doc.content)
+		expect(printed).toContain('A (1)')
+		expect(printed.some((t) => t.includes('w/o'))).toBe(false)
+		// a real round-1 match is still drawn with both players
+		expect(printed).toEqual(expect.arrayContaining(['B', 'C']))
+	})
+
+	it('prints a 64 draw as two halves and the final, so names stay readable', () => {
+		const ms: MatchRow[] = []
+		for (let r = 1; r <= 6; r++)
+			for (let p = 0; p < 2 ** (6 - r); p++)
+				ms.push(
+					match({ id: `m${r}-${p}`, stage: 'main', round: r, position: p, status: 'pending' }),
+				)
+		const printed = texts(
+			buildTournamentDoc(tournament, [], ms, names, {
+				...L,
+				topHalf: 'Верх',
+				bottomHalf: 'Низ',
+				finalStage: 'Фінал',
+			}).content,
+		)
+		expect(printed).toEqual(
+			expect.arrayContaining(['Верхня сітка · Верх', 'Верхня сітка · Низ', 'Верхня сітка · Фінал']),
+		)
+		// round names still count from the whole draw, not from the half
+		expect(printed).toContain('R1/6')
+	})
+
 	it('marks the diagonal of the cross-table so nobody plays themselves', () => {
 		const doc = buildTournamentDoc(tournament, [player('a', 1), player('b', 1)], [], names, L)
 		const grids: TableCell[][][] = []

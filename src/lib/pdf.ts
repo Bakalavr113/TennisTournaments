@@ -37,6 +37,10 @@ export type PdfLabels = {
 	placement: (n: number) => string
 	roundLabel: (round: number, totalRounds: number) => string
 	walkover: string
+	/** a draw too big for one sheet is printed as two halves and the final */
+	topHalf?: string
+	bottomHalf?: string
+	finalStage?: string
 }
 
 // landscape A4, in points
@@ -220,7 +224,16 @@ function groupBlock(
 	}
 }
 
-type BracketDef = { label: string; matches: MatchRow[] }
+type BracketDef = {
+	label: string
+	matches: MatchRow[]
+	/** rounds of the whole draw when this is only a part of it (a half, the final) — for round names */
+	totalRounds?: number
+}
+
+/** round-1 «плюс»: one side walks through without a match (or nobody at all, in a placement draw) */
+const isBye = (m: MatchRow | undefined) =>
+	!!m && m.status === 'walkover' && (!m.side1_id || !m.side2_id)
 
 const BRACKET_TOP = MARGIN + 30
 /** vertical room a bracket's title and round labels take above its first line */
@@ -242,6 +255,7 @@ function bracketBlock(
 	top: number,
 	room: number,
 	names: NameMap,
+	seeds: Record<string, number>,
 	L: PdfLabels,
 ): Content[] {
 	const rounds = Array.from(new Set(b.matches.map((m) => m.round))).sort((a, b) => a - b)
@@ -256,18 +270,23 @@ function bracketBlock(
 	const x = (r: number) => MARGIN + r * colW
 	const y = (r: number, k: number) => TOP + (k + 0.5) * H * 2 ** r
 	const font = H < 13 ? 6 : H < 18 ? 7 : 8
+	const nameOf = (id: string) =>
+		`${names[id]?.name ?? '—'}${seeds[id] != null ? ` (${seeds[id]})` : ''}`
+	// a round-1 bye is not drawn as a pair at all: the player starts on the round-2 line
+	const byeSlot = (r: number, k: number) => r === 0 && isBye(inRound(0)[Math.floor(k / 2)])
 
 	// column 0 holds the entrants (round-1 slots), column r>0 the winners of round r
 	const label = (r: number, k: number): string => {
 		if (r === 0) {
 			const m = inRound(0)[Math.floor(k / 2)]
 			const id = k % 2 === 0 ? m?.side1_id : m?.side2_id
-			return id ? (names[id]?.name ?? '—') : ''
+			return id ? nameOf(id) : ''
 		}
 		const m = inRound(r - 1)[k]
 		if (!m?.winner_side_id) return ''
-		const score = m.status === 'walkover' ? L.walkover : (m.score ?? '')
-		return `${names[m.winner_side_id]?.name ?? '—'}${score ? `  ${score}` : ''}`
+		// a bye is not a walkover: nobody gave the match up, there was none
+		const score = isBye(m) ? '' : m.status === 'walkover' ? L.walkover : (m.score ?? '')
+		return `${nameOf(m.winner_side_id)}${score ? `  ${score}` : ''}`
 	}
 
 	const lines: { type: 'line'; x1: number; y1: number; x2: number; y2: number }[] = []
@@ -275,6 +294,7 @@ function bracketBlock(
 	for (let r = 0; r <= R; r++) {
 		const count = size / 2 ** r
 		for (let k = 0; k < count; k++) {
+			if (byeSlot(r, k)) continue
 			const yy = y(r, k)
 			lines.push({ type: 'line', x1: x(r), y1: yy, x2: x(r) + colW, y2: yy })
 			const text = label(r, k)
@@ -288,6 +308,7 @@ function bracketBlock(
 		// vertical connectors joining each pair of lines into the next round
 		if (r < R) {
 			for (let i = 0; i < count / 2; i++) {
+				if (byeSlot(r, 2 * i)) continue
 				lines.push({
 					type: 'line',
 					x1: x(r) + colW,
@@ -300,7 +321,7 @@ function bracketBlock(
 	}
 
 	const headers: Content[] = rounds.map((round, r) => ({
-		text: L.roundLabel(round, R),
+		text: L.roundLabel(round, b.totalRounds ?? R),
 		fontSize: 6.5,
 		bold: true,
 		color: '#666666',
@@ -334,6 +355,30 @@ export function bracketsOf(matches: MatchRow[], L: PdfLabels): BracketDef[] {
 		})
 	}
 	return out
+}
+
+/** room a bracket gets on a sheet of its own */
+const FRESH_ROOM = PAGE_H - MARGIN - BRACKET_TOP
+
+/**
+ * A draw that would squeeze below the smallest readable line on a whole sheet (a 64 draw)
+ * is printed as its top half and bottom half up to the finalists, then the final on its own.
+ */
+function printableParts(b: BracketDef, L: PdfLabels): BracketDef[] {
+	if ((FRESH_ROOM - BRACKET_HEAD) / slotCount(b) >= MIN_LINE_PITCH) return [b]
+	const R = Math.max(...b.matches.map((m) => m.round))
+	const inRound = (r: number) => b.matches.filter((m) => m.round === r).length
+	const half = (top: boolean) =>
+		b.matches.filter((m) => m.round < R && m.position < inRound(m.round) / 2 === top)
+	return [
+		{ label: `${b.label} · ${L.topHalf ?? '1/2'}`, matches: half(true), totalRounds: R },
+		{ label: `${b.label} · ${L.bottomHalf ?? '2/2'}`, matches: half(false), totalRounds: R },
+		{
+			label: `${b.label} · ${L.finalStage ?? ''}`,
+			matches: b.matches.filter((m) => m.round === R),
+			totalRounds: R,
+		},
+	]
 }
 
 export type PdfScheduleLabels = PdfLabels & {
@@ -512,14 +557,17 @@ export function buildTournamentDoc(
 	// brackets are drawn at absolute coordinates, so pack them onto pages by hand:
 	// a fresh page starts with an (invisible) flow element carrying the page break
 	let cursor = groupNos.length > 0 ? Number.POSITIVE_INFINITY : MARGIN + 46
-	for (const b of bracketsOf(matches, L)) {
+	const seeds = Object.fromEntries(
+		players.flatMap((p) => (p.seed != null ? [[p.id, p.seed] as const] : [])),
+	)
+	for (const b of bracketsOf(matches, L).flatMap((whole) => printableParts(whole, L))) {
 		const size = slotCount(b)
 		if (PAGE_H - MARGIN - cursor < BRACKET_HEAD + MIN_LINE_PITCH * size) {
 			content.push({ text: '', pageBreak: 'before', fontSize: 1 })
 			cursor = BRACKET_TOP
 		}
 		const room = PAGE_H - MARGIN - cursor
-		content.push(...bracketBlock(b, cursor, room, names, L))
+		content.push(...bracketBlock(b, cursor, room, names, seeds, L))
 		cursor += BRACKET_HEAD + Math.min(MAX_LINE_PITCH, (room - BRACKET_HEAD) / size) * size + 18
 	}
 

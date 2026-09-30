@@ -159,7 +159,113 @@ export function buildTournamentWorkbook(
 		{ wch: 18 },
 	]
 	utils.book_append_sheet(wb, matchesSheet, L.sheets.matches)
+
+	// one sheet per bracket, drawn the way the printed draw is: rounds as columns, pairs joined
+	const seeds = Object.fromEntries(
+		players.flatMap((p) => (p.seed != null ? [[p.id, p.seed] as const] : [])),
+	)
+	const used = new Set(wb.SheetNames)
+	for (const b of bracketsForSheets(matches, L)) {
+		const sheet = utils.aoa_to_sheet(bracketGrid(b.matches, names, seeds, L))
+		const R = new Set(b.matches.map((m) => m.round)).size
+		sheet['!cols'] = Array.from({ length: 2 * R + 1 }, (_, c) => ({ wch: c % 2 === 0 ? 26 : 2 }))
+		utils.book_append_sheet(wb, sheet, sheetName(b.label, used))
+	}
 	return wb
+}
+
+/** Excel sheet names: at most 31 characters, none of : \ / ? * [ ], unique in the book. */
+function sheetName(label: string, used: Set<string>) {
+	const base =
+		label
+			.replace(/[:\\/?*[\]]/g, ' ')
+			.slice(0, 31)
+			.trim() || 'Sheet'
+	let name = base
+	for (let i = 2; used.has(name); i++) name = `${base.slice(0, 28)} ${i}`
+	used.add(name)
+	return name
+}
+
+function bracketsForSheets(matches: MatchRow[], L: ExportLabels) {
+	const out: { label: string; matches: MatchRow[] }[] = []
+	const main = matches.filter((m) => m.stage === 'main')
+	if (main.length > 0) out.push({ label: L.stages.main ?? 'main', matches: main })
+	const keys = Array.from(
+		new Set(matches.filter((m) => m.stage === 'lower').map((m) => m.placement_from ?? -1)),
+	).sort(
+		(a, b) => (a === -1 ? Number.MAX_SAFE_INTEGER : a) - (b === -1 ? Number.MAX_SAFE_INTEGER : b),
+	)
+	for (const key of keys) {
+		out.push({
+			label: key === -1 ? (L.stages.lower ?? 'lower') : L.placement(key),
+			matches: matches.filter((m) => m.stage === 'lower' && (m.placement_from ?? -1) === key),
+		})
+	}
+	return out
+}
+
+/** round-1 «плюс»: one side walks through without a match (or nobody at all, in a placement draw) */
+const isBye = (m: MatchRow | undefined) =>
+	!!m && m.status === 'walkover' && (!m.side1_id || !m.side2_id)
+
+/**
+ * A bracket as a text grid. Column 2r holds round r+1's entrants (the last one the winner),
+ * column 2r+1 the ┐ │ ├ ┘ joining each pair to the line it feeds. Slot k of column r sits on
+ * row 2^r·(2k+1) − 1, so a winner lands exactly between the two lines it came from.
+ */
+export function bracketGrid(
+	matches: MatchRow[],
+	names: NameMap,
+	seeds: Record<string, number>,
+	L: Pick<ExportLabels, 'roundLabel'>,
+): string[][] {
+	const rounds = Array.from(new Set(matches.map((m) => m.round))).sort((a, b) => a - b)
+	const R = rounds.length
+	const size = 2 ** R
+	const inRound = (r: number) =>
+		matches.filter((m) => m.round === rounds[r]).sort((a, b) => a.position - b.position)
+	const nameOf = (id: string) =>
+		`${names[id]?.name ?? '—'}${seeds[id] != null ? ` (${seeds[id]})` : ''}`
+	const HEAD = 2
+	const grid: string[][] = Array.from({ length: HEAD + 2 * size - 1 }, () =>
+		Array.from({ length: 2 * R + 1 }, () => ''),
+	)
+	const row = (r: number, k: number) => HEAD + 2 ** r * (2 * k + 1) - 1
+	rounds.forEach((round, r) => {
+		grid[0][2 * r] = L.roundLabel(round, R)
+	})
+
+	for (let r = 0; r <= R; r++) {
+		const count = size / 2 ** r
+		for (let k = 0; k < count; k++) {
+			const bye = r === 0 && isBye(inRound(0)[Math.floor(k / 2)])
+			if (bye) continue // the player starts on the round-2 line
+			let text = ''
+			if (r === 0) {
+				const m = inRound(0)[Math.floor(k / 2)]
+				const id = k % 2 === 0 ? m?.side1_id : m?.side2_id
+				text = id ? nameOf(id) : '________'
+			} else {
+				const m = inRound(r - 1)[k]
+				const score = isBye(m) ? '' : m?.status === 'walkover' ? 'w/o' : (m?.score ?? '')
+				text = m?.winner_side_id
+					? `${nameOf(m.winner_side_id)}${score ? `  ${score}` : ''}`
+					: '________'
+			}
+			grid[row(r, k)][2 * r] = text
+		}
+		if (r === R) break
+		for (let i = 0; i < count / 2; i++) {
+			if (r === 0 && isBye(inRound(0)[i])) continue
+			const a = row(r, 2 * i)
+			const b = row(r, 2 * i + 1)
+			const mid = row(r + 1, i)
+			for (let y = a; y <= b; y++)
+				grid[y][2 * r + 1] = y === a ? '┐' : y === b ? '┘' : y === mid ? '├' : '│'
+		}
+	}
+	return grid
 }
 
 export function downloadWorkbook(wb: ReturnType<typeof utils.book_new>, fileName: string) {
