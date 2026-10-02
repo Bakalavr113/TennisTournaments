@@ -409,16 +409,18 @@ export const bracketKeyOf = (m: Pick<MatchRow, 'stage' | 'placement_from'>) =>
 	m.stage === 'main' ? 'main' : `lower:${m.placement_from ?? -1}`
 
 /**
- * Which bracket feeds each placement bracket its players: «за 35» is fed by the semi-final losers of
- * «за 33», «за 33» by the main draw. Brackets nobody drops into (the main draw, the groups' lower
- * draw) are roots. Returns child key → parent key.
+ * Which placement bracket feeds each nested one its players: «за 35» is fed by the semi-final
+ * losers of «за 33». Brackets fed by the main draw («за 3 / 5 / 9 / 17 / 33»), the main draw itself
+ * and the groups' lower draw have no parent — they are the first-level tabs. Child key → parent key.
  */
 export function bracketParents(matches: MatchRow[]): Map<string, string> {
 	const byId = new Map(matches.map((m) => [m.id, m]))
 	const parent = new Map<string, string>()
 	for (const m of matches) {
 		const target = m.loser_to_match_id ? byId.get(m.loser_to_match_id) : undefined
-		if (target && target.stage === 'lower') parent.set(bracketKeyOf(target), bracketKeyOf(m))
+		// only a placement bracket can be a parent: the ones the main draw feeds are first-level tabs
+		if (target && target.stage === 'lower' && m.stage === 'lower')
+			parent.set(bracketKeyOf(target), bracketKeyOf(m))
 	}
 	return parent
 }

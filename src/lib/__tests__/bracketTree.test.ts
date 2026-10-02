@@ -22,7 +22,9 @@ const draw43 = () => {
 describe('placement bracket tree', () => {
 	it('hangs «за 35», «за 37» … under «за 33», and «за 33» under the main draw', () => {
 		const parents = bracketParents(draw43())
-		expect(parents.get('lower:33')).toBe('main')
+		// fed by the main draw → a first-level tab, not nested under anything
+		for (const k of ['lower:3', 'lower:5', 'lower:9', 'lower:17', 'lower:33'])
+			expect(parents.has(k)).toBe(false)
 		expect(parents.get('lower:35')).toBe('lower:33')
 		expect(parents.get('lower:37')).toBe('lower:33')
 		expect(parents.get('lower:39')).toBe('lower:37')
