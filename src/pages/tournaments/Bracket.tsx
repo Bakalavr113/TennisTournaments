@@ -224,63 +224,68 @@ export function Bracket({
 														/>
 													</>
 												)}
-												<Wrapper
-													type={clickable ? 'button' : undefined}
-													onClick={clickable ? () => onMatchClick?.(match) : undefined}
-													className={`glass flex w-full flex-col overflow-hidden rounded-(--radius-md) text-left shadow-soft ${
-														clickable ? 'cursor-pointer transition-colors hover:border-primary' : ''
-													} ${emptyBye ? 'opacity-40' : ''}`}
-												>
-													<PlayerLine
-														id={match.side1_id}
-														names={names}
-														seeds={seeds}
-														isWinner={
-															!!match.winner_side_id && match.winner_side_id === match.side1_id
-														}
-														isMe={!!myId && match.side1_id === myId}
-														finished={finished}
-														empty={emptyBye}
-													/>
-													<div className="mx-3 border-t border-border" />
-													<PlayerLine
-														id={match.side2_id}
-														names={names}
-														seeds={seeds}
-														isWinner={
-															!!match.winner_side_id && match.winner_side_id === match.side2_id
-														}
-														isMe={!!myId && match.side2_id === myId}
-														finished={finished}
-														empty={emptyBye}
-													/>
-													{(match.score || (match.status === 'walkover' && !emptyBye)) && (
-														<div className="border-t border-border px-3 py-1 text-[11px] text-text-muted">
-															{match.status === 'walkover' ? t('bracket.walkover') : match.score}
-														</div>
-													)}
-													{!finished && match.side1_id && match.side2_id && (
-														<MatchMeta
-															match={match}
-															pending={proposals[match.id]?.status === 'pending'}
-															overdue={
-																!!match.deadline_at && new Date(match.deadline_at).getTime() < now
-															}
-															fmt={fmt}
-														/>
-													)}
-												</Wrapper>
-												{onSchedule && !finished && match.side1_id && match.side2_id && (
-													<button
-														type="button"
-														aria-label={t('schedule.set')}
-														title={t('schedule.set')}
-														onClick={() => onSchedule(match)}
-														className="absolute -top-2 right-1 flex size-6 items-center justify-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-primary"
+												{/* the slot grows each round; the clock button belongs to the card, not the slot */}
+												<div className="relative w-full">
+													<Wrapper
+														type={clickable ? 'button' : undefined}
+														onClick={clickable ? () => onMatchClick?.(match) : undefined}
+														className={`glass flex w-full flex-col overflow-hidden rounded-(--radius-md) text-left shadow-soft ${
+															clickable
+																? 'cursor-pointer transition-colors hover:border-primary'
+																: ''
+														} ${emptyBye ? 'opacity-40' : ''}`}
 													>
-														<ClockIcon size={12} />
-													</button>
-												)}
+														<PlayerLine
+															id={match.side1_id}
+															names={names}
+															seeds={seeds}
+															isWinner={
+																!!match.winner_side_id && match.winner_side_id === match.side1_id
+															}
+															isMe={!!myId && match.side1_id === myId}
+															finished={finished}
+															empty={emptyBye}
+														/>
+														<div className="mx-3 border-t border-border" />
+														<PlayerLine
+															id={match.side2_id}
+															names={names}
+															seeds={seeds}
+															isWinner={
+																!!match.winner_side_id && match.winner_side_id === match.side2_id
+															}
+															isMe={!!myId && match.side2_id === myId}
+															finished={finished}
+															empty={emptyBye}
+														/>
+														{(match.score || (match.status === 'walkover' && !emptyBye)) && (
+															<div className="border-t border-border px-3 py-1 text-[11px] text-text-muted">
+																{match.status === 'walkover' ? t('bracket.walkover') : match.score}
+															</div>
+														)}
+														{!finished && match.side1_id && match.side2_id && (
+															<MatchMeta
+																match={match}
+																pending={proposals[match.id]?.status === 'pending'}
+																overdue={
+																	!!match.deadline_at && new Date(match.deadline_at).getTime() < now
+																}
+																fmt={fmt}
+															/>
+														)}
+													</Wrapper>
+													{onSchedule && !finished && match.side1_id && match.side2_id && (
+														<button
+															type="button"
+															aria-label={t('schedule.set')}
+															title={t('schedule.set')}
+															onClick={() => onSchedule(match)}
+															className="absolute -top-2 right-1 flex size-6 items-center justify-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-primary"
+														>
+															<ClockIcon size={12} />
+														</button>
+													)}
+												</div>
 											</div>
 										)
 									})}
