@@ -403,3 +403,75 @@ export function placementBrackets(
 	}
 	return out
 }
+
+/** Key of a non-group bracket: 'main', or the lower bracket's placement_from (-1 = the plain lower draw). */
+export const bracketKeyOf = (m: Pick<MatchRow, 'stage' | 'placement_from'>) =>
+	m.stage === 'main' ? 'main' : `lower:${m.placement_from ?? -1}`
+
+/**
+ * Which bracket feeds each placement bracket its players: «за 35» is fed by the semi-final losers of
+ * «за 33», «за 33» by the main draw. Brackets nobody drops into (the main draw, the groups' lower
+ * draw) are roots. Returns child key → parent key.
+ */
+export function bracketParents(matches: MatchRow[]): Map<string, string> {
+	const byId = new Map(matches.map((m) => [m.id, m]))
+	const parent = new Map<string, string>()
+	for (const m of matches) {
+		const target = m.loser_to_match_id ? byId.get(m.loser_to_match_id) : undefined
+		if (target && target.stage === 'lower') parent.set(bracketKeyOf(target), bracketKeyOf(m))
+	}
+	return parent
+}
+
+/** Every bracket nested under `key`, nearest place first («за 35», «за 37», «за 39» …). */
+export function nestedBrackets(matches: MatchRow[], key: string): string[] {
+	const parent = bracketParents(matches)
+	const out: string[] = []
+	const walk = (k: string) => {
+		for (const [child, p] of parent) if (p === k) out.push(child)
+	}
+	walk(key)
+	for (let i = 0; i < out.length; i++) walk(out[i])
+	const place = (k: string) => Number(k.split(':')[1] ?? 0)
+	return out.sort((a, b) => place(a) - place(b))
+}
+
+/**
+ * The deadline a match will get once its players are known: the latest deadline among the matches
+ * feeding it plus `days` — the same rule the database applies (one deadline per round). Lets a
+ * match still waiting for its opponents already say «до 18 жовт.».
+ */
+export function plannedDeadlines(matches: MatchRow[], days: number): Map<string, string> {
+	const feeders = new Map<string, MatchRow[]>()
+	for (const m of matches) {
+		for (const to of [m.next_match_id, m.loser_to_match_id]) {
+			if (!to) continue
+			const list = feeders.get(to) ?? []
+			list.push(m)
+			feeders.set(to, list)
+		}
+	}
+	const memo = new Map<string, number | null>()
+	const at = (m: MatchRow): number | null => {
+		if (memo.has(m.id)) return memo.get(m.id) ?? null
+		memo.set(m.id, null) // guard against a malformed cycle
+		let value: number | null = m.deadline_at ? new Date(m.deadline_at).getTime() : null
+		if (value === null && !(m.status === 'walkover' && !m.winner_side_id)) {
+			const from = (feeders.get(m.id) ?? []).map(at).filter((x): x is number => x !== null)
+			if (from.length > 0) {
+				const d = new Date(Math.max(...from))
+				d.setDate(d.getDate() + days) // calendar days: keeps 23:59 across a DST switch
+				value = d.getTime()
+			}
+		}
+		memo.set(m.id, value)
+		return value
+	}
+	const out = new Map<string, string>()
+	for (const m of matches) {
+		if (m.deadline_at || m.status === 'finished' || m.status === 'walkover') continue
+		const v = at(m)
+		if (v !== null) out.set(m.id, new Date(v).toISOString())
+	}
+	return out
+}

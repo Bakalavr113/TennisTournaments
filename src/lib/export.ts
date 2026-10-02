@@ -1,6 +1,6 @@
 import type { Borders, Workbook, Worksheet } from 'exceljs'
 import type { NameMap } from '../pages/tournaments/Bracket'
-import type { MatchRow } from './bracket'
+import { bracketKeyOf, bracketParents, type MatchRow, nestedBrackets } from './bracket'
 
 export type ExportPlayer = {
 	/** participant (side) id — a player, a pair or a team */
@@ -169,29 +169,21 @@ function titleRows(ws: Worksheet, title: string, subtitle: string) {
 	ws.getCell('A2').font = { color: { argb: 'FF6B7280' } }
 }
 
-function bracketSheet(
-	wb: Workbook,
-	name: string,
-	title: string,
+function drawGrid(
+	ws: Worksheet,
+	top: number,
+	indent: number,
 	matches: MatchRow[],
 	names: NameMap,
 	seeds: Record<string, number>,
 	L: ExportLabels,
-) {
+): number {
 	const grid = bracketGrid(matches, names, seeds, L)
-	const cols = grid[0].length
-	const ws = wb.addWorksheet(name, {
-		views: [{ state: 'frozen', ySplit: 3, showGridLines: false }],
-		pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
-	})
-	titleRows(ws, title, name)
-	ws.columns = Array.from({ length: cols }, () => ({ width: 30 }))
-	const TOP = 3 // sheet row of the grid's round-name row
 	grid.forEach((cells, y) => {
-		const row = ws.getRow(TOP + y)
+		const row = ws.getRow(top + y)
 		row.height = 15
 		cells.forEach((cellDef, x) => {
-			const cell = row.getCell(x + 1)
+			const cell = row.getCell(indent + x + 1)
 			if (cellDef.text) cell.value = cellDef.text
 			const border: Partial<Borders> = {}
 			if (cellDef.line) border.bottom = thin
@@ -203,14 +195,50 @@ function bracketSheet(
 		})
 	})
 	// round names over the columns (the winner's column has none)
-	const head = ws.getRow(TOP)
-	for (let c = 1; c <= cols; c++) {
+	const head = ws.getRow(top)
+	for (let c = indent + 1; c <= indent + grid[0].length; c++) {
 		if (!head.getCell(c).value) continue
 		head.getCell(c).font = { bold: true, color: { argb: 'FFFFFFFF' } }
 		head.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GREEN } }
 		head.getCell(c).border = {}
 	}
 	head.height = 20
+	return grid.length
+}
+
+/**
+ * One sheet per first-level bracket. A placement bracket fed by another one («за 35» by the
+ * semi-final losers of «за 33») goes under its parent on the same sheet, shifted right so its
+ * final sits under the parent's final — the way the app draws it.
+ */
+function bracketSheet(
+	wb: Workbook,
+	name: string,
+	title: string,
+	key: string,
+	all: MatchRow[],
+	names: NameMap,
+	seeds: Record<string, number>,
+	L: ExportLabels,
+) {
+	const of = (k: string) => all.filter((m) => bracketKeyOf(m) === k)
+	const rounds = (k: string) => new Set(of(k).map((m) => m.round)).size
+	const ws = wb.addWorksheet(name, {
+		views: [{ state: 'frozen', ySplit: 3, showGridLines: false }],
+		pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+	})
+	titleRows(ws, title, name)
+	ws.columns = Array.from({ length: rounds(key) + 1 }, () => ({ width: 30 }))
+	let row = 3 // sheet row of the grid's round-name row
+	row += drawGrid(ws, row, 0, of(key), names, seeds, L) + 2
+	for (const child of nestedBrackets(all, key)) {
+		const cell = ws.getCell(row, 1)
+		cell.value = L.placement(Number(child.split(':')[1]))
+		cell.font = { bold: true, size: 12 }
+		row += 1
+		row +=
+			drawGrid(ws, row, Math.max(0, rounds(key) - rounds(child)), of(child), names, seeds, L) + 2
+	}
 }
 
 /**
@@ -238,7 +266,16 @@ export async function buildTournamentWorkbook(
 	// 1. the main draw
 	const [main, ...placementDraws] = brackets
 	if (main) {
-		bracketSheet(wb, sheetName(main.label, used), tournament.title, main.matches, names, seeds, L)
+		bracketSheet(
+			wb,
+			sheetName(main.label, used),
+			tournament.title,
+			main.key,
+			matches,
+			names,
+			seeds,
+			L,
+		)
 	}
 
 	// 2. matches — the list to filter by player, round or state
@@ -341,7 +378,7 @@ export async function buildTournamentWorkbook(
 
 	// 4. placement draws
 	for (const b of placementDraws) {
-		bracketSheet(wb, sheetName(b.label, used), tournament.title, b.matches, names, seeds, L)
+		bracketSheet(wb, sheetName(b.label, used), tournament.title, b.key, matches, names, seeds, L)
 	}
 
 	// 5. tournament details
@@ -381,18 +418,23 @@ function sheetName(label: string, used: Set<string>) {
 }
 
 function bracketsForSheets(matches: MatchRow[], L: ExportLabels) {
-	const out: { label: string; matches: MatchRow[] }[] = []
-	const main = matches.filter((m) => m.stage === 'main')
-	if (main.length > 0) out.push({ label: L.stages.main ?? 'main', matches: main })
+	const parents = bracketParents(matches)
+	const out: { label: string; key: string }[] = []
+	if (matches.some((m) => m.stage === 'main'))
+		out.push({ label: L.stages.main ?? 'main', key: 'main' })
 	const keys = Array.from(
-		new Set(matches.filter((m) => m.stage === 'lower').map((m) => m.placement_from ?? -1)),
+		new Set(
+			matches
+				.filter((m) => m.stage === 'lower' && !parents.has(bracketKeyOf(m)))
+				.map((m) => m.placement_from ?? -1),
+		),
 	).sort(
 		(a, b) => (a === -1 ? Number.MAX_SAFE_INTEGER : a) - (b === -1 ? Number.MAX_SAFE_INTEGER : b),
 	)
 	for (const key of keys) {
 		out.push({
 			label: key === -1 ? (L.stages.lower ?? 'lower') : L.placement(key),
-			matches: matches.filter((m) => m.stage === 'lower' && (m.placement_from ?? -1) === key),
+			key: `lower:${key}`,
 		})
 	}
 	return out

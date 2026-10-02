@@ -67,11 +67,14 @@ function PlayerLine({
 /** Footer of an open match card: awaiting confirmation · time & court · multi-day deadline. */
 function MatchMeta({
 	match,
+	planned,
 	pending,
 	overdue,
 	fmt,
 }: {
 	match: MatchRow
+	/** the round's deadline for a match still waiting for its players */
+	planned?: string
 	pending: boolean
 	overdue: boolean
 	fmt: (iso: string) => string
@@ -80,14 +83,15 @@ function MatchMeta({
 	const bits: string[] = []
 	if (match.scheduled_at) bits.push(fmt(match.scheduled_at))
 	if (match.court) bits.push(t('groups.court', { n: match.court }))
-	if (!pending && !match.deadline_at && bits.length === 0) return null
+	const deadline = match.deadline_at ?? planned
+	if (!pending && !deadline && bits.length === 0) return null
 	return (
 		<div className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-1 text-[11px] text-text-muted">
 			{bits.length > 0 && <span>{bits.join(' · ')}</span>}
-			{match.deadline_at && (
+			{deadline && (
 				<span className={overdue ? 'font-medium text-danger' : ''}>
 					{t(overdue ? 'schedule.overdue' : 'schedule.deadlineShort', {
-						date: new Date(match.deadline_at).toLocaleDateString('uk-UA', {
+						date: new Date(deadline).toLocaleDateString('uk-UA', {
 							day: 'numeric',
 							month: 'short',
 						}),
@@ -109,6 +113,8 @@ export function Bracket({
 	proposals = {},
 	stage = 'main',
 	placementFrom = null,
+	planned = new Map(),
+	indent = 0,
 }: {
 	matches: MatchRow[]
 	names: NameMap
@@ -125,6 +131,10 @@ export function Bracket({
 	stage?: 'main' | 'lower'
 	/** for lower brackets: the placement bracket («за N місце»); null = the single lower draw */
 	placementFrom?: number | null
+	/** round deadlines for matches whose players are not known yet (match id → ISO date) */
+	planned?: Map<string, string>
+	/** empty round columns in front, so a nested bracket's final sits under its parent's final */
+	indent?: number
 }) {
 	const { t } = useTranslation()
 	const [section, setSection] = useState<Section>('top')
@@ -172,6 +182,10 @@ export function Bracket({
 			)}
 			<div className="-mx-4 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6">
 				<div className="flex min-w-max gap-10">
+					{/* a column is w-56 (224px) + gap-10 (40px) */}
+					{indent > 0 && !split && (
+						<div aria-hidden className="shrink-0" style={{ width: indent * 264 - 40 }} />
+					)}
 					{rounds.map((round, roundIndex) => {
 						const inRound = main
 							.filter((m) => m.round === round)
@@ -263,16 +277,19 @@ export function Bracket({
 																{match.status === 'walkover' ? t('bracket.walkover') : match.score}
 															</div>
 														)}
-														{!finished && match.side1_id && match.side2_id && (
-															<MatchMeta
-																match={match}
-																pending={proposals[match.id]?.status === 'pending'}
-																overdue={
-																	!!match.deadline_at && new Date(match.deadline_at).getTime() < now
-																}
-																fmt={fmt}
-															/>
-														)}
+														{!finished &&
+															((match.side1_id && match.side2_id) || planned.has(match.id)) && (
+																<MatchMeta
+																	match={match}
+																	planned={planned.get(match.id)}
+																	pending={proposals[match.id]?.status === 'pending'}
+																	overdue={
+																		!!match.deadline_at &&
+																		new Date(match.deadline_at).getTime() < now
+																	}
+																	fmt={fmt}
+																/>
+															)}
 													</Wrapper>
 													{onSchedule && !finished && match.side1_id && match.side2_id && (
 														<button

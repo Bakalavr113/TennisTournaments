@@ -17,11 +17,15 @@ import {
 } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import {
+	bracketKeyOf,
+	bracketParents,
 	type DrawSide,
 	generateConsolationDraw,
 	type MatchRow,
+	nestedBrackets,
 	nextPow2,
 	placeLadder,
+	plannedDeadlines,
 	prizeCutoff,
 	roundLabelKey,
 } from '../../lib/bracket'
@@ -748,9 +752,25 @@ export function TournamentPage() {
 		stage: 'main' | 'lower'
 		placementFrom: number | null
 	}
+	const planned =
+		multiDay && tournament.round_deadline_days
+			? plannedDeadlines(matches, tournament.round_deadline_days)
+			: new Map<string, string>()
 	const upperSizeForKeys = matches.filter((m) => m.stage === 'main' && m.round === 1).length * 2
+	// a placement bracket fed by another placement bracket («за 35» ← «за 33») has no tab of its own:
+	// it is drawn under its parent, so the tab strip stays «за 3 / 5 / 9 / 17 / 33»
+	const parents = bracketParents(matches)
+	const rootOf = (key: string) => {
+		let k = key
+		for (let guard = 0; parents.has(k) && guard < 64; guard++) k = parents.get(k) as string
+		return k
+	}
 	const lowerKeys = Array.from(
-		new Set(matches.filter((m) => m.stage === 'lower').map((m) => m.placement_from ?? -1)),
+		new Set(
+			matches
+				.filter((m) => m.stage === 'lower' && !parents.has(bracketKeyOf(m)))
+				.map((m) => m.placement_from ?? -1),
+		),
 	)
 		// -1 = the lower draw itself (champion takes upperSize + 1) → sort it among the placements
 		.sort((a, b) => (a === -1 ? upperSizeForKeys + 1 : a) - (b === -1 ? upperSizeForKeys + 1 : b))
@@ -777,11 +797,7 @@ export function TournamentPage() {
 					(m.side1_id === myParticipantId || m.side2_id === myParticipantId),
 			)
 		: undefined
-	const myBracketKey = myOpen
-		? myOpen.stage === 'main'
-			? 'main'
-			: `lower:${myOpen.placement_from ?? -1}`
-		: undefined
+	const myBracketKey = myOpen ? rootOf(bracketKeyOf(myOpen)) : undefined
 	const active = brackets.find((b) => b.key === bracketView) ?? brackets[0]
 	const bracketSection = (
 		<div className="flex flex-col gap-4">
@@ -813,7 +829,34 @@ export function TournamentPage() {
 				onMatchClick={onMatchClick}
 				onSchedule={onSchedule}
 				proposals={proposals}
+				planned={planned}
 			/>
+			{active.stage === 'lower' &&
+				nestedBrackets(matches, active.key).map((key) => {
+					const pf = Number(key.split(':')[1])
+					const roundsIn = (k: string) =>
+						new Set(matches.filter((m) => bracketKeyOf(m) === k).map((m) => m.round)).size
+					return (
+						<div key={key} className="flex flex-col gap-2 border-t border-border pt-4">
+							<h4 className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+								{t('bracket.forPlace', { n: pf })}
+							</h4>
+							<Bracket
+								stage="lower"
+								placementFrom={pf}
+								matches={matches}
+								names={names}
+								seeds={seeds}
+								myId={myParticipantId}
+								onMatchClick={onMatchClick}
+								onSchedule={onSchedule}
+								proposals={proposals}
+								planned={planned}
+								indent={Math.max(0, roundsIn(active.key) - roundsIn(key))}
+							/>
+						</div>
+					)
+				})}
 		</div>
 	)
 	const scheduleSection = (
