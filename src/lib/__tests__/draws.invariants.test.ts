@@ -129,8 +129,10 @@ describe('elimination + lower bracket (every place contested) — sizes 2…64',
 			expect(state.finished).toBe(true)
 			const places = Object.values(state.places).sort((a, b) => a - b)
 			expect(places, 'every player got a place').toHaveLength(n)
-			// podium is always unique; deeper places may tie by design (losers of a placement
-			// semifinal share e.g. 7th — one placement bracket per main round, not nested ones)
+			// placement brackets nest all the way down, so no place is shared
+			expect(places, 'places 1…N, each exactly once').toEqual(
+				Array.from({ length: n }, (_, i) => i + 1),
+			)
 			expect(places.filter((p) => p === 1)).toHaveLength(1)
 			if (n >= 2) expect(places.filter((p) => p === 2)).toHaveLength(1)
 			if (n >= 3) expect(places.filter((p) => p === 3)).toHaveLength(1)

@@ -310,6 +310,8 @@ export type PlacementOptions = DrawOptions & {
 /**
  * Bracket where places are contested: the draw itself plus one placement bracket per round —
  * losers of the semis play «за 3 місце», quarterfinal losers a bracket «за 5», R16 losers «за 9» …
+ * With every place in play (`depth: Infinity`) the same is done inside each placement bracket,
+ * so «за 33» feeds «за 35», «за 37», «за 41» and every place 1…N is decided by a match.
  * A placement bracket is generated like a normal draw whose "players" are the feeder matches, so
  * byes are resolved structurally: a feeder may point straight into round 2 (`loser_to_*`), and
  * bye-only slots never wait for anyone. Placement matches carry `placement_from` (= the place the
@@ -320,27 +322,48 @@ export function generateConsolationDraw(
 	players: DrawSide[],
 	options: PlacementOptions = {},
 ): MatchInsert[] {
-	const offset = options.placeOffset ?? 0
 	const depth = options.depth ?? Number.POSITIVE_INFINITY
 	const main = generateSingleElimDraw(tournamentId, players, {
 		stage: options.stage ?? 'main',
 		groupOf: options.groupOf,
 	})
-	const totalRounds = Math.max(...main.map((m) => m.round ?? 1))
-	const out: MatchInsert[] = [...main]
+	return [
+		...main,
+		...placementBrackets(
+			tournamentId,
+			main,
+			options.placeOffset ?? 0,
+			depth,
+			!Number.isFinite(depth),
+		),
+	]
+}
+
+/**
+ * The placement brackets fed by `source` (a draw whose winner takes place `offset + 1`), linking
+ * every feeder's loser into them; with `nested` the brackets get their own, all the way down.
+ * Who gets a bye inside a placement bracket is drawn by lot: everyone there lost in the same
+ * round of the same draw, so none of them can have met before and no order is fairer than chance.
+ */
+export function placementBrackets(
+	tournamentId: string,
+	source: MatchInsert[],
+	offset: number,
+	depth: number,
+	nested: boolean,
+): MatchInsert[] {
+	const totalRounds = Math.max(...source.map((m) => m.round ?? 1))
+	const out: MatchInsert[] = []
 	for (let r = 1; r < totalRounds; r++) {
 		if (totalRounds - r > depth) continue
-		const feeders = main
+		const feeders = source
 			.filter((m) => m.round === r && m.status !== 'walkover')
 			.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
 		// a single loser takes the place directly (RPC: offset + 2^(R−r) + 1), nothing to play
 		if (feeders.length < 2) continue
 		const placementFrom = offset + 2 ** (totalRounds - r) + 1 // R-1 → 3, R-2 → 5, R-3 → 9 …
-		// placeholder "players": one per feeder, seeded in feeder order (keeps neighbours apart)
-		const placeholders: DrawSide[] = feeders.map((m, i) => ({
-			id: `feeder:${m.id}`,
-			seed: i + 1,
-		}))
+		// placeholder "players", one per feeder, unseeded: positions and byes go by lot
+		const placeholders: DrawSide[] = feeders.map((m) => ({ id: `feeder:${m.id}`, seed: null }))
 		const bracket = generateSingleElimDraw(tournamentId, placeholders, { stage: 'lower' })
 		for (const pm of bracket) {
 			pm.placement_from = placementFrom
@@ -375,6 +398,8 @@ export function generateConsolationDraw(
 			}
 		}
 		out.push(...bracket)
+		if (nested)
+			out.push(...placementBrackets(tournamentId, bracket, placementFrom - 1, depth, nested))
 	}
 	return out
 }

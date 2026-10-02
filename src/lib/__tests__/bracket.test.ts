@@ -264,21 +264,43 @@ describe('generateConsolationDraw — every place contested', () => {
 		}
 	})
 
-	it('with «всі місця» on 16 players the ladder is 1,2,3,4,5,6,7,7,9,10,11,11,13,13,13,13', () => {
+	it('with «всі місця» on 16 players every place 1…16 is played for', () => {
 		const rnd = seeded(3)
 		Math.random = rnd
 		const draw = generateConsolationDraw('T', players(16)) as M[]
 		const state: State = { matches: draw, places: {}, finished: false }
 		playOut(state, rnd)
 		const all = Object.values(state.places).sort((a, b) => a - b)
-		// placement brackets are single-level: inside «за 5» the semi-final losers share 7th etc.
-		expect(all).toEqual([1, 2, 3, 4, 5, 6, 7, 7, 9, 10, 11, 11, 13, 13, 13, 13])
+		// placement brackets nest: «за 5» feeds «за 7», «за 9» feeds «за 11» and «за 13» → «за 15»
+		expect(all).toEqual(Array.from({ length: 16 }, (_, i) => i + 1))
+		expect(new Set(draw.map((m) => m.placement_from).filter(Boolean))).toEqual(
+			new Set([3, 5, 7, 9, 11, 13, 15]),
+		)
+	})
+
+	it('byes inside a placement bracket go by lot, not by position in the main draw', () => {
+		// 43 players → 11 real round-1 matches → «за 33» has 16 slots and 5 byes
+		const byeHolders = new Set<number>()
+		for (let k = 0; k < 40; k++) {
+			Math.random = seeded(500 + k)
+			const draw = generateConsolationDraw('T', players(43)) as M[]
+			const r1 = draw
+				.filter((m) => m.stage === 'main' && m.round === 1 && m.status !== 'walkover')
+				.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+			// a feeder that drops straight into round 2 of «за 33» holds a bye there
+			r1.forEach((m, i) => {
+				const target = draw.find((x) => x.id === m.loser_to_match_id)
+				if (target?.placement_from === 33 && target.round === 2) byeHolders.add(i)
+			})
+		}
+		// with the old feeder-order seeding only the first five matches (0…4) ever got one
+		expect([...byeHolders].some((i) => i >= 5)).toBe(true)
 	})
 
 	it('groups lower draw with placeOffset shifts placement brackets', () => {
 		const draw = generateConsolationDraw('T', players(8), { stage: 'lower', placeOffset: 8 }) as M[]
 		const froms = draw.filter((m) => m.placement_from != null).map((m) => m.placement_from)
-		expect(new Set(froms)).toEqual(new Set([11, 13])) // 8 + 3, 8 + 5
+		expect(new Set(froms)).toEqual(new Set([11, 13, 15])) // 8 + 3, 8 + 5, and «за 13» feeds 15
 		expect(draw.every((m) => m.stage === 'lower')).toBe(true)
 	})
 })

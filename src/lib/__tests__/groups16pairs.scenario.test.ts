@@ -104,14 +104,14 @@ describe('16 pairs · 4 groups of 4 · groups + brackets', () => {
 	 * «Всі місця» adds a placement bracket per round, but a placement bracket is a plain draw:
 	 * it plays its own final (5–6, 13–14) while its semifinal losers still share a place (7, 15).
 	 */
-	it('«всі місця»: brackets for 3rd, 5th, 11th, 13th; 7th and 15th stay shared', () => {
+	it('«всі місця»: every place 1…16 is played for, 7th and 15th included', () => {
 		for (const seed of [1, 2, 3, 7, 42]) {
 			const { places, draw, finished } = runDay(true, seed)
 			expect(finished).toBe(true)
-			expect(Object.values(places).sort((a, b) => a - b)).toEqual([
-				1, 2, 3, 4, 5, 6, 7, 7, 9, 10, 11, 12, 13, 14, 15, 15,
-			])
-			for (const place of [3, 5, 11, 13]) {
+			expect(Object.values(places).sort((a, b) => a - b)).toEqual(
+				Array.from({ length: 16 }, (_, i) => i + 1),
+			)
+			for (const place of [3, 5, 7, 11, 13, 15]) {
 				expect(
 					draw.filter((m) => m.placement_from === place).length,
 					`bracket for place ${place}`,
