@@ -185,7 +185,6 @@ export function generateSingleElimDraw(
 ): MatchInsert[] {
 	const stage = options.stage ?? 'main'
 	const size = nextPow2(Math.max(players.length, 2))
-	const totalRounds = roundsFor(size)
 	const order = seedOrder(size)
 	const ranked = seedingOrder(players, size - players.length)
 
@@ -212,6 +211,20 @@ export function generateSingleElimDraw(
 		separateGroupsAcrossHalves(slots, ranked, options.groupOf)
 	}
 
+	return drawFromSlots(tournamentId, slots, stage)
+}
+
+/**
+ * Matches for a draw whose round-1 slots are already decided (null = bye): every round linked to
+ * the next, round-1 byes resolved as walkovers that carry their player straight into round 2.
+ */
+function drawFromSlots(
+	tournamentId: string,
+	slots: (string | null)[],
+	stage: NonNullable<DrawOptions['stage']>,
+): MatchInsert[] {
+	const size = slots.length
+	const totalRounds = roundsFor(size)
 	// pre-generate ids so next_match_id links can be set in one insert
 	const ids: string[][] = []
 	for (let r = 1; r <= totalRounds; r++) {
@@ -342,8 +355,9 @@ export function generateConsolationDraw(
 /**
  * The placement brackets fed by `source` (a draw whose winner takes place `offset + 1`), linking
  * every feeder's loser into them; with `nested` the brackets get their own, all the way down.
- * Who gets a bye inside a placement bracket is drawn by lot: everyone there lost in the same
- * round of the same draw, so none of them can have met before and no order is fairer than chance.
+ * Inside a placement bracket the players keep the order of the draw they dropped from — the loser
+ * of the top match stays on top, neighbours stay neighbours — and only who gets a bye is drawn by
+ * lot. Everyone there lost in the same round of the same draw, so none of them can have met before.
  */
 export function placementBrackets(
 	tournamentId: string,
@@ -362,9 +376,11 @@ export function placementBrackets(
 		// a single loser takes the place directly (RPC: offset + 2^(R−r) + 1), nothing to play
 		if (feeders.length < 2) continue
 		const placementFrom = offset + 2 ** (totalRounds - r) + 1 // R-1 → 3, R-2 → 5, R-3 → 9 …
-		// placeholder "players", one per feeder, unseeded: positions and byes go by lot
-		const placeholders: DrawSide[] = feeders.map((m) => ({ id: `feeder:${m.id}`, seed: null }))
-		const bracket = generateSingleElimDraw(tournamentId, placeholders, { stage: 'lower' })
+		const bracket = drawFromSlots(
+			tournamentId,
+			placementSlots(feeders.map((m) => `feeder:${m.id}`)),
+			'lower',
+		)
 		for (const pm of bracket) {
 			pm.placement_from = placementFrom
 			for (const slot of ['side1_id', 'side2_id'] as const) {
@@ -476,4 +492,25 @@ export function plannedDeadlines(matches: MatchRow[], days: number): Map<string,
 		if (v !== null) out.set(m.id, new Date(v).toISOString())
 	}
 	return out
+}
+
+/**
+ * Round-1 slots of a placement bracket: `feeders` in the order of the draw they come from, top to
+ * bottom. Which pairs of the bracket hold a bye is drawn by lot; the feeders then fill the pairs in
+ * order — one into a bye pair, two into any other — so the bracket reads like its source and only
+ * who rests in round 1 is chance.
+ */
+export function placementSlots(feeders: string[]): (string | null)[] {
+	const size = nextPow2(Math.max(feeders.length, 2))
+	const pairCount = size / 2
+	const byePairs = new Set(
+		shuffle(Array.from({ length: pairCount }, (_, i) => i)).slice(0, size - feeders.length),
+	)
+	const slots: (string | null)[] = []
+	let next = 0
+	for (let p = 0; p < pairCount; p++) {
+		if (byePairs.has(p)) slots.push(feeders[next++], null)
+		else slots.push(feeders[next++], feeders[next++])
+	}
+	return slots
 }

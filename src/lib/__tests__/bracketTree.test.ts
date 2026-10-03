@@ -5,6 +5,7 @@ import {
 	generateConsolationDraw,
 	type MatchRow,
 	nestedBrackets,
+	placementSlots,
 	plannedDeadlines,
 } from '../bracket'
 import { seeded } from './engine'
@@ -54,9 +55,52 @@ describe('plannedDeadlines', () => {
 			) as MatchRow
 		expect(day(someIn('main', 2).id)).toBe('2026-10-18')
 		expect(day(someIn('main', 3).id)).toBe('2026-10-25')
-		// round-1 losers' bracket plays on the same rhythm
-		expect(day(someIn('lower:33', 2).id)).toBe('2026-10-25')
+		// round-1 losers' bracket plays on the same rhythm: its round 1 to the 18th, and a round-2
+		// match that waits for a lower round-1 winner to the 25th
+		expect(day(someIn('lower:33', 1).id)).toBe('2026-10-18')
+		const afterLowerR1 = ms.find(
+			(m) =>
+				bracketKeyOf(m) === 'lower:33' &&
+				m.round === 2 &&
+				ms.some((f) => f.next_match_id === m.id && f.status !== 'walkover'),
+		) as MatchRow
+		expect(day(afterLowerR1.id)).toBe('2026-10-25')
 		// a match that already has its own deadline is left alone
 		expect(planned.has(r1[0].id)).toBe(false)
+	})
+})
+
+describe('placementSlots — order from the main draw, byes by lot', () => {
+	const feeders = Array.from({ length: 11 }, (_, i) => `M${i + 1}`)
+
+	it('keeps the feeders in the order of the draw they came from', () => {
+		for (let k = 0; k < 50; k++) {
+			Math.random = seeded(100 + k)
+			const slots = placementSlots(feeders)
+			expect(slots).toHaveLength(16)
+			expect(slots.filter(Boolean)).toEqual(feeders)
+		}
+	})
+
+	it('gives the 5 byes to a random 5, and pairs everyone else with the next one down', () => {
+		const byeHolders = new Set<string>()
+		for (let k = 0; k < 50; k++) {
+			Math.random = seeded(300 + k)
+			const slots = placementSlots(feeders)
+			const players = feeders.filter((f) => {
+				const i = slots.indexOf(f)
+				const mate = slots[i % 2 === 0 ? i + 1 : i - 1]
+				if (mate === null) byeHolders.add(f)
+				return mate !== null
+			})
+			expect(players).toHaveLength(6)
+			// the six who play round 1 are paired 1st with 2nd, 3rd with 4th … in draw order
+			for (let i = 0; i < players.length; i += 2) {
+				const a = slots.indexOf(players[i])
+				expect(slots[a + 1]).toBe(players[i + 1])
+			}
+		}
+		// any feeder can be lucky — not just the top of the draw
+		expect(byeHolders.size).toBeGreaterThan(8)
 	})
 })
