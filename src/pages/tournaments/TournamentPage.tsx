@@ -275,7 +275,10 @@ export function TournamentPage() {
 		return rows ?? []
 	}
 
-	const writeSchedule = async (all: MatchRow[], options: { from?: Date; last?: string[] } = {}) => {
+	const writeSchedule = async (
+		all: MatchRow[],
+		options: { from?: Date; last?: string[]; fixed?: string[]; startsAt?: Date } = {},
+	) => {
 		const tournament = data?.tournament
 		if (!tournament?.starts_at) return
 		const slots = assignSlots(all, {
@@ -297,6 +300,25 @@ export function TournamentPage() {
 		}
 	}
 
+	/**
+	 * Hours for the bracket of a groups day, fitted around what is already set: group matches and
+	 * any match already on court keep their hour and court, every other bracket match takes the
+	 * earliest free court once its pairs can be known — courts never stand idle waiting for
+	 * groups that have nothing to do with it.
+	 */
+	const packBracket = async (all: MatchRow[]) => {
+		const now = Date.now()
+		const fixed = all
+			.filter(
+				(m) =>
+					(m.status === 'scheduled' || m.status === 'pending') &&
+					!!m.scheduled_at &&
+					(m.stage === 'group' || new Date(m.scheduled_at).getTime() <= now),
+			)
+			.map((m) => m.id)
+		await writeSchedule(all, { from: new Date(now), fixed })
+	}
+
 	const rescheduleAll = useMutation({
 		mutationFn: async () => writeSchedule(data?.matches ?? []),
 		onSuccess: invalidate,
@@ -308,8 +330,33 @@ export function TournamentPage() {
 	 * to the back of the queue — the pair who has not turned up yet.
 	 */
 	const optimise = useMutation({
-		mutationFn: async (last?: string[]) =>
-			writeSchedule(await freshMatches(), { from: new Date(), last }),
+		mutationFn: async (last?: string[]) => {
+			const all = await freshMatches()
+			const now = Date.now()
+			// a match whose hour has come is on court (or about to be): it is not moved
+			const onCourt = all
+				.filter(
+					(m) =>
+						m.status === 'scheduled' &&
+						!!m.scheduled_at &&
+						new Date(m.scheduled_at).getTime() <= now &&
+						!last?.includes(m.id),
+				)
+				.map((m) => m.id)
+			// once the day is under way the rest of it counts from this moment (to the next 5 minutes),
+			// not from the next whole slot: a court freed at 11:20 takes its next match at 11:20
+			const dayStart = data?.tournament?.starts_at
+				? new Date(data.tournament.starts_at).getTime()
+				: 0
+			const fiveMin = 5 * 60_000
+			const from = new Date(Math.ceil(now / fiveMin) * fiveMin)
+			await writeSchedule(all, {
+				from,
+				last,
+				fixed: onCourt,
+				...(now > dayStart ? { startsAt: from } : {}),
+			})
+		},
 		onSuccess: invalidate,
 	})
 
@@ -461,18 +508,9 @@ export function TournamentPage() {
 			}))
 			const { error } = await supabase.from('matches').insert(rows)
 			if (error) throw error
-			// the bracket is made mid-day, the moment the first pair is through: give hours to the new
-			// matches only, after the last group match — the group timetable stays exactly as it is
-			if (withHours) {
-				const tournament = data?.tournament as Tournament
-				const slotMs = slotMinutesOf(tournament) * 60_000
-				const lastGroupStart = Math.max(
-					0,
-					...fresh.map((m) => (m.scheduled_at ? new Date(m.scheduled_at).getTime() : 0)),
-				)
-				const from = new Date(Math.max(Date.now(), lastGroupStart + slotMs))
-				await writeSchedule(rows as MatchRow[], { from })
-			}
+			// the bracket is made mid-day, the moment the first pair is through: the group timetable stays
+			// as it is and each new match takes the first free court once the groups it waits for are over
+			if (withHours) await packBracket([...fresh, ...(rows as MatchRow[])])
 		},
 		onSuccess: async () => {
 			setStageTab('bracket')
@@ -494,6 +532,7 @@ export function TournamentPage() {
 				const { error } = await supabase.from('matches').update(patch).eq('id', matchId)
 				if (error) throw error
 			}
+			// the result that settled them is followed by `optimise`, which moves their next match up
 			return fills.length
 		},
 		onSuccess: invalidate,

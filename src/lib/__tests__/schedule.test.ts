@@ -227,3 +227,70 @@ describe('assignSlots — rest and fairness', () => {
 		expect(by.oldAgain).toBeLessThan(by.freshAgain)
 	})
 })
+
+describe('assignSlots — fitting a bracket around a groups day', () => {
+	const at = (slot: number) => new Date(START.getTime() + slot * 3_600_000).toISOString()
+	// group 1 ends in slot 0, group 2 in slot 1, group 3 in slot 2; three courts
+	const groups = [
+		m({ id: 'g1', group_no: 1, side1_id: 'a', side2_id: 'b', scheduled_at: at(0), court: 1 }),
+		m({ id: 'g2a', group_no: 2, side1_id: 'c', side2_id: 'd', scheduled_at: at(0), court: 2 }),
+		m({ id: 'g2b', group_no: 2, side1_id: 'c', side2_id: 'e', scheduled_at: at(1), court: 1 }),
+		m({ id: 'g3a', group_no: 3, side1_id: 'f', side2_id: 'g', scheduled_at: at(0), court: 3 }),
+		m({ id: 'g3b', group_no: 3, side1_id: 'f', side2_id: 'h', scheduled_at: at(1), court: 2 }),
+		m({ id: 'g3c', group_no: 3, side1_id: 'g', side2_id: 'h', scheduled_at: at(2), court: 1 }),
+	]
+	const bracket = (id: string, from1: string, from2: string) =>
+		m({ id, stage: 'main', status: 'pending', side1_from: from1, side2_from: from2 })
+	const fixed = groups.map((g) => g.id as string)
+
+	it('keeps the group hours and starts a match as soon as both its groups are over', () => {
+		const slots = assignSlots(
+			[...groups, bracket('qf12', 'g1p1', 'g2p2'), bracket('qf13', 'g1p2', 'g3p1')],
+			{ ...opts(3), fixed },
+		)
+		expect(slots.map((s) => s.id).sort()).toEqual(['qf12', 'qf13'])
+		const by = Object.fromEntries(slots.map((s) => [s.id, s]))
+		// groups 1 and 2 are done after slot 1 → slot 2, on a court group 3 leaves free
+		expect(slotOf(by.qf12.scheduled_at)).toBe(2)
+		expect(by.qf12.court).not.toBe(1)
+		// group 3 plays until slot 2
+		expect(slotOf(by.qf13.scheduled_at)).toBe(3)
+	})
+
+	it('a side already known does not wait for its group', () => {
+		const known = m({
+			id: 'qf',
+			stage: 'main',
+			side1_id: 'a',
+			side1_from: 'g1p1',
+			side2_from: 'g2p1',
+		})
+		const by = Object.fromEntries(
+			assignSlots([...groups, known], { ...opts(3), fixed }).map((s) => [s.id, s]),
+		)
+		// only group 2 is still open for the other side — over after slot 1
+		expect(slotOf(by.qf.scheduled_at)).toBe(2)
+	})
+
+	it('a match on court without a result holds its court in the current slot', () => {
+		const onCourt = m({
+			id: 'live',
+			stage: 'main',
+			side1_id: 'x',
+			side2_id: 'y',
+			scheduled_at: at(0),
+			court: 2,
+		})
+		const next = [1, 2, 3].map((i) =>
+			m({ id: `n${i}`, stage: 'main', position: i, side1_id: `p${i}`, side2_id: `q${i}` }),
+		)
+		const slots = assignSlots([onCourt, ...next], {
+			...opts(3),
+			startsAt: new Date(START.getTime() + 20 * 60_000), // the day re-counted from 06:20
+			fixed: ['live'],
+		})
+		const now = slots.filter((s) => Date.parse(s.scheduled_at) === START.getTime() + 20 * 60_000)
+		expect(now).toHaveLength(2)
+		expect(now.map((s) => s.court)).not.toContain(2)
+	})
+})

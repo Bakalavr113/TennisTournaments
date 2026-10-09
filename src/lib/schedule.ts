@@ -14,6 +14,11 @@ export type Schedulable = {
 	side1_id?: string | null
 	side2_id?: string | null
 	scheduled_at?: string | null
+	court?: number | null
+	group_no?: number | null
+	/** a bracket side still waiting for a group place («g3p2»): it is known once group 3 is over */
+	side1_from?: string | null
+	side2_from?: string | null
 	next_match_id?: string | null
 	loser_to_match_id?: string | null
 	placement_from?: number | null
@@ -31,6 +36,11 @@ export type SlotOptions = {
 	from?: Date
 	/** matches to put at the back of the queue: a pair who has not turned up yet */
 	last?: string[]
+	/**
+	 * open matches that keep their hour and court (the group timetable, a match already on court);
+	 * everything else is fitted around them into the courts they leave free
+	 */
+	fixed?: string[]
 }
 
 export type SlotAssignment = { id: string; scheduled_at: string; court: number }
@@ -81,6 +91,32 @@ export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotA
 		return !slots || !(slots.has(slot - 1) && slots.has(slot - 2))
 	}
 
+	const occupied = new Map<number, Set<number>>()
+	const slotOf = new Map<string, number>()
+	const keep = new Set(options.fixed ?? [])
+
+	// a bracket side waiting for a group place can only play once that group has finished
+	const groupOpen = new Map<number, Schedulable[]>()
+	for (const m of open) {
+		if (m.stage !== 'group' || m.group_no == null) continue
+		groupOpen.set(m.group_no, [...(groupOpen.get(m.group_no) ?? []), m])
+	}
+	const groupOfKey = (key: string | null | undefined) => {
+		const g = key?.match(/^g(\d+)p\d+$/)
+		return g ? Number(g[1]) : null
+	}
+	const waitsFor = (m: Schedulable): Schedulable[] => {
+		const out = [...(feeders.get(m.id as string) ?? [])]
+		for (const [side, from] of [
+			[m.side1_id, m.side1_from],
+			[m.side2_id, m.side2_from],
+		] as const) {
+			const g = side ? null : groupOfKey(from)
+			if (g !== null) out.push(...(groupOpen.get(g) ?? []))
+		}
+		return out
+	}
+
 	// matches already played keep their time; whatever is left starts after the last of them
 	let afterPlayed = 0
 	for (const m of matches) {
@@ -96,14 +132,31 @@ export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotA
 		: 0
 	const floor = Math.max(0, afterPlayed, notBefore)
 
-	const slotOf = new Map<string, number>()
+	// matches kept where they are hold their court and their players; one whose hour is already
+	// behind us but has no result is still being played, so it holds its court right now
+	for (const m of open) {
+		if (!keep.has(m.id as string) || !m.scheduled_at) continue
+		const planned = Math.floor((Date.parse(m.scheduled_at) - options.startsAt.getTime()) / slotMs)
+		const at = Math.max(planned, floor)
+		slotOf.set(m.id as string, at)
+		const taken = occupied.get(at) ?? new Set<number>()
+		taken.add(m.court ?? taken.size + 1)
+		occupied.set(at, taken)
+	}
+
 	const out: SlotAssignment[] = []
-	const left = [...open]
+	const left = open.filter((m) => !slotOf.has(m.id as string))
+	for (const m of open) {
+		const at = slotOf.get(m.id as string)
+		if (at === undefined) continue
+		note(m.side1_id, at)
+		note(m.side2_id, at)
+	}
 
 	// slot by slot: everything that may start takes a court, longest wait first
 	for (let slot = floor; left.length > 0 && slot < floor + 4 * open.length + 8; slot++) {
 		const ready = left.filter((m) =>
-			(feeders.get(m.id as string) ?? []).every((f) => {
+			waitsFor(m).every((f) => {
 				if (!f.id || !stillOpen.has(f.id)) return true // already played — no wait
 				const s = slotOf.get(f.id)
 				return s !== undefined && s < slot
@@ -118,10 +171,20 @@ export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotA
 				(a.position ?? 0) - (b.position ?? 0),
 		)
 
+		const taken = occupied.get(slot) ?? new Set<number>()
 		const busy = new Set<string>()
-		let used = 0
+		for (const m of open) {
+			if (slotOf.get(m.id as string) !== slot || !keep.has(m.id as string)) continue
+			if (m.side1_id) busy.add(m.side1_id)
+			if (m.side2_id) busy.add(m.side2_id)
+		}
+		const freeCourt = () => {
+			for (let c = 1; c <= courts; c++) if (!taken.has(c)) return c
+			return null
+		}
 		for (const m of ready) {
-			if (used >= courts) break
+			const court = freeCourt()
+			if (court === null) break
 			const sides = [m.side1_id, m.side2_id]
 			if (sides.some((side) => !!side && busy.has(side))) continue
 			if (sides.some((side) => !rested(side, slot))) continue
@@ -129,13 +192,13 @@ export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotA
 				if (side) busy.add(side)
 				note(side, slot)
 			}
-			used += 1
+			taken.add(court)
 			slotOf.set(m.id as string, slot)
 			left.splice(left.indexOf(m), 1)
 			out.push({
 				id: m.id as string,
 				scheduled_at: new Date(options.startsAt.getTime() + slot * slotMs).toISOString(),
-				court: used,
+				court,
 			})
 		}
 	}
