@@ -221,6 +221,12 @@ export function TournamentPage() {
 		onSuccess: invalidate,
 	})
 
+	/** minutes per match slot: the organiser's own interval (format_config.slot_minutes) or a guess by sets */
+	const slotMinutesOf = (tournament: Tournament) =>
+		(tournament?.format_config as { slot_minutes?: number } | null)?.slot_minutes ??
+		SLOT_MINUTES[tournament?.sets_to_win ?? 2] ??
+		75
+
 	const groupSizeOf = (tournament: Tournament) =>
 		(tournament?.format_config as { group_size?: number } | null)?.group_size ?? 3
 	/** «розігрувати всі місця»: placement brackets for classic / groups formats */
@@ -275,7 +281,7 @@ export function TournamentPage() {
 		const slots = assignSlots(all, {
 			courts: tournament.courts ?? 1,
 			startsAt: new Date(tournament.starts_at),
-			slotMinutes: SLOT_MINUTES[tournament.sets_to_win] ?? 75,
+			slotMinutes: slotMinutesOf(tournament),
 			...options,
 		})
 		const before = new Map(all.map((m) => [m.id, m]))
@@ -368,7 +374,7 @@ export function TournamentPage() {
 			const matches = buildGroupMatches(id, groups, {
 				courts: tournament.courts ?? 1,
 				startsAt: withHours && tournament.starts_at ? new Date(tournament.starts_at) : null,
-				slotMinutes: SLOT_MINUTES[tournament.sets_to_win] ?? 75,
+				slotMinutes: slotMinutesOf(tournament),
 			})
 			const { error: e1 } = await supabase.from('matches').insert(matches)
 			if (e1) throw e1
@@ -455,7 +461,18 @@ export function TournamentPage() {
 			}))
 			const { error } = await supabase.from('matches').insert(rows)
 			if (error) throw error
-			if (withHours) await writeSchedule([...fresh, ...(rows as MatchRow[])])
+			// the bracket is made mid-day, the moment the first pair is through: give hours to the new
+			// matches only, after the last group match — the group timetable stays exactly as it is
+			if (withHours) {
+				const tournament = data?.tournament as Tournament
+				const slotMs = slotMinutesOf(tournament) * 60_000
+				const lastGroupStart = Math.max(
+					0,
+					...fresh.map((m) => (m.scheduled_at ? new Date(m.scheduled_at).getTime() : 0)),
+				)
+				const from = new Date(Math.max(Date.now(), lastGroupStart + slotMs))
+				await writeSchedule(rows as MatchRow[], { from })
+			}
 		},
 		onSuccess: async () => {
 			setStageTab('bracket')
