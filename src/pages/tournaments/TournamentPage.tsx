@@ -10,6 +10,7 @@ import {
 	ClockIcon,
 	DropdownMenu,
 	EmptyState,
+	LinkedText,
 	LocationIcon,
 	Modal,
 	Spinner,
@@ -1058,13 +1059,17 @@ export function TournamentPage() {
 			{tournament.description && (
 				<Card className="flex flex-col gap-2 p-5">
 					<h3 className="text-sm font-semibold">{t('adminT.description')}</h3>
-					<p className="text-sm whitespace-pre-wrap text-text-muted">{tournament.description}</p>
+					<p className="text-sm whitespace-pre-wrap text-text-muted">
+						<LinkedText text={tournament.description} />
+					</p>
 				</Card>
 			)}
 			{tournament.rules && (
 				<Card className="flex flex-col gap-2 p-5">
 					<h3 className="text-sm font-semibold">{t('adminT.rules')}</h3>
-					<p className="text-sm whitespace-pre-wrap text-text-muted">{tournament.rules}</p>
+					<p className="text-sm whitespace-pre-wrap text-text-muted">
+						<LinkedText text={tournament.rules} />
+					</p>
 				</Card>
 			)}
 
