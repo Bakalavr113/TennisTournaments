@@ -294,3 +294,33 @@ describe('assignSlots — fitting a bracket around a groups day', () => {
 		expect(now.map((s) => s.court)).not.toContain(2)
 	})
 })
+
+describe('assignSlots — a group match is never pushed back by the bracket', () => {
+	it('plays the last group match before bracket matches take its court', () => {
+		const at = (slot: number) => new Date(START.getTime() + slot * 3_600_000).toISOString()
+		const live = m({
+			id: 'live',
+			group_no: 4,
+			side1_id: 'P',
+			side2_id: 'K',
+			scheduled_at: at(0),
+			court: 2,
+		})
+		const lastOf4 = m({ id: 'g4last', group_no: 4, round: 3, side1_id: 'P', side2_id: 'Y' })
+		const qfs = ['a', 'b', 'c'].map((x, i) =>
+			m({
+				id: `qf${x}`,
+				stage: 'main',
+				status: 'pending',
+				position: i,
+				side1_from: 'g2p1',
+				side2_from: 'g3p2',
+			}),
+		)
+		const by = Object.fromEntries(
+			assignSlots([live, lastOf4, ...qfs], { ...opts(3), fixed: ['live'] }).map((s) => [s.id, s]),
+		)
+		// P is on court in slot 0, so the group match takes slot 1 — not slot 2 behind the bracket
+		expect(slotOf(by.g4last.scheduled_at)).toBe(1)
+	})
+})

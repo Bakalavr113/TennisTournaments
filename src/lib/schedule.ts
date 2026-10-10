@@ -165,8 +165,9 @@ export function assignSlots(matches: Schedulable[], options: SlotOptions): SlotA
 		ready.sort(
 			(a, b) =>
 				Number(held.has(a.id as string)) - Number(held.has(b.id as string)) ||
-				waiting(a) - waiting(b) ||
+				// a group match first: its result is what opens the bracket matches waiting on it
 				stageRank(a) - stageRank(b) ||
+				waiting(a) - waiting(b) ||
 				(a.round ?? 0) - (b.round ?? 0) ||
 				(a.position ?? 0) - (b.position ?? 0),
 		)
