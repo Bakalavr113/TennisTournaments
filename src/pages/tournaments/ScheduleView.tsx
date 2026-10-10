@@ -66,9 +66,9 @@ export function ScheduleView({
 				</span>
 				{!deadlines && m.court && <Badge tone="neutral">{t('groups.court', { n: m.court })}</Badge>}
 				<span className="min-w-0 flex-1 truncate">
-					{sideLabel(m, 1, names, t, '—')}
+					{sideLabel(m, 1, names, t, '—', matches)}
 					<span className="text-text-muted"> vs </span>
-					{sideLabel(m, 2, names, t, '—')}
+					{sideLabel(m, 2, names, t, '—', matches)}
 				</span>
 				{m.stage === 'lower' && (
 					<span className="text-xs text-text-muted">

@@ -73,7 +73,7 @@ describe('<ScheduleGrid>', () => {
 		expect(screen.getByText('09:45').className).not.toContain('text-primary')
 	})
 
-	it('lists matches that still wait for an opponent instead of dropping them', () => {
+	it('puts a match still waiting for an opponent in its own cell instead of dropping it', () => {
 		render(
 			<ScheduleGrid
 				matches={[
@@ -93,7 +93,10 @@ describe('<ScheduleGrid>', () => {
 				now={Date.parse(NINE)}
 			/>,
 		)
-		expect(screen.getByText(i18n.t('schedule.awaiting'))).toBeInTheDocument()
-		expect(screen.getByText(new RegExp(i18n.t('bracket.tbd')))).toBeInTheDocument()
+		// it has an hour, so it sits in the timetable — not in a list underneath
+		expect(screen.queryByText(i18n.t('schedule.awaiting'))).toBeNull()
+		expect(screen.getAllByRole('row').some((r) => /визначається/.test(r.textContent ?? ''))).toBe(
+			true,
+		)
 	})
 })

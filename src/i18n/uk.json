@@ -551,6 +551,8 @@
 		"roundOf": "1/{{n}} фіналу",
 		"tbd": "визначається",
 		"fromGroup": "Група {{group}} · {{place}} місце",
+		"winnerOf": "Переможець: {{what}}",
+		"loserOf": "Програвший: {{what}}",
 		"walkover": "без гри",
 		"winner": "Переможець",
 		"score": "Рахунок",

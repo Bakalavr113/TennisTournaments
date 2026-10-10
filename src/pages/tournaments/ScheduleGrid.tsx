@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { Badge } from '../../components/ui'
 import type { MatchRow } from '../../lib/bracket'
-import { roundLabelKey } from '../../lib/bracket'
 import { stageLabelOf } from '../../lib/matchLabel'
 import type { NameMap } from './Bracket'
-import { sideLabel } from './sideLabel'
+import { sideLabel, stageLabels } from './sideLabel'
 
 /**
  * The timetable as it hangs on the wall: a row per start time, a column per court. Answers
@@ -23,26 +22,23 @@ export function ScheduleGrid({
 	now?: number
 }) {
 	const { t } = useTranslation()
-	const labels = {
-		groupWord: t('pdf.group'),
-		upper: t('groups.upper'),
-		lower: t('groups.lower'),
-		placement: (n: number) => t('bracket.forPlace', { n }),
-		roundLabel: (round: number, total: number) => {
-			const key = roundLabelKey(2 ** (total - round))
-			return key === 'of' ? t('bracket.roundOf', { n: 2 ** (total - round) }) : t(`bracket.${key}`)
-		},
-	}
+	const labels = stageLabels(t)
 
+	// every match with an hour takes its cell — the ones still waiting for their pairs too,
+	// so the whole day reads at a glance: «за 5 місце», «Програвший: Півфінал · 14:40»
 	const timed = matches
-		.filter((m) => m.scheduled_at && m.side1_id && m.side2_id)
+		.filter(
+			(m) =>
+				!!m.scheduled_at &&
+				(!!(m.side1_id && m.side2_id) || m.status === 'pending' || m.status === 'scheduled'),
+		)
 		.sort(
 			(a, b) =>
 				(a.scheduled_at as string).localeCompare(b.scheduled_at as string) ||
 				(a.court ?? 0) - (b.court ?? 0),
 		)
 	const waiting = matches.filter(
-		(m) => m.status === 'pending' && !(m.side1_id && m.side2_id) && m.scheduled_at,
+		(m) => m.status === 'pending' && !(m.side1_id && m.side2_id) && !m.scheduled_at,
 	)
 
 	if (timed.length === 0 && waiting.length === 0) {
@@ -68,9 +64,9 @@ export function ScheduleGrid({
 			<div className={`flex flex-col gap-0.5 ${done ? 'opacity-60' : ''}`}>
 				<span className="text-[10px] text-text-muted">{stageLabelOf(match, matches, labels)}</span>
 				<span className={`text-xs leading-tight ${mine ? 'font-semibold text-primary' : ''}`}>
-					{names[match.side1_id ?? '']?.name ?? '—'}
+					{sideLabel(match, 1, names, t, t('bracket.tbd'), matches)}
 					<span className="text-text-muted"> — </span>
-					{names[match.side2_id ?? '']?.name ?? '—'}
+					{sideLabel(match, 2, names, t, t('bracket.tbd'), matches)}
 				</span>
 				{done && match.score && (
 					<span className="font-mono text-[10px] text-text-muted tabular-nums">{match.score}</span>
@@ -139,9 +135,9 @@ export function ScheduleGrid({
 							</Badge>
 							<span className="text-text-muted">{stageLabelOf(m, matches, labels)}</span>
 							<span className="min-w-0 truncate">
-								{sideLabel(m, 1, names, t, t('bracket.tbd'))}
+								{sideLabel(m, 1, names, t, t('bracket.tbd'), matches)}
 								<span className="text-text-muted"> — </span>
-								{sideLabel(m, 2, names, t, t('bracket.tbd'))}
+								{sideLabel(m, 2, names, t, t('bracket.tbd'), matches)}
 							</span>
 						</div>
 					))}

@@ -4,7 +4,7 @@ import { Badge, ClockIcon, Tabs } from '../../components/ui'
 import type { MatchRow } from '../../lib/bracket'
 import { roundLabelKey } from '../../lib/bracket'
 import type { ProposalMap } from './matchState'
-import { fromLabel } from './sideLabel'
+import { feederLabel, fromLabel } from './sideLabel'
 
 type Section = 'top' | 'bottom' | 'final'
 
@@ -15,6 +15,7 @@ export type SeedMap = Record<string, number>
 function PlayerLine({
 	id,
 	from,
+	hint,
 	names,
 	seeds,
 	isWinner,
@@ -25,6 +26,8 @@ function PlayerLine({
 	id: string | null
 	/** the group place this side waits for («g3p2»), shown instead of «визначається» */
 	from?: string | null
+	/** where an unknown side comes from when it is not a group place: «Програвший: Півфінал · 14:40» */
+	hint?: string | null
 	names: NameMap
 	seeds: SeedMap
 	isWinner: boolean
@@ -41,7 +44,7 @@ function PlayerLine({
 			? '—'
 			: finished
 				? t('bracket.bye')
-				: (fromLabel(from, t) ?? t('bracket.tbd'))
+				: (fromLabel(from, t) ?? hint ?? t('bracket.tbd'))
 	return (
 		<div
 			className={`flex min-h-8 items-center gap-2 px-3 text-sm ${
@@ -256,6 +259,7 @@ export function Bracket({
 														<PlayerLine
 															id={match.side1_id}
 															from={match.side1_from}
+															hint={match.side1_id ? null : feederLabel(match, 1, matches, t)}
 															names={names}
 															seeds={seeds}
 															isWinner={
@@ -269,6 +273,7 @@ export function Bracket({
 														<PlayerLine
 															id={match.side2_id}
 															from={match.side2_from}
+															hint={match.side2_id ? null : feederLabel(match, 2, matches, t)}
 															names={names}
 															seeds={seeds}
 															isWinner={
@@ -284,7 +289,9 @@ export function Bracket({
 															</div>
 														)}
 														{!finished &&
-															((match.side1_id && match.side2_id) || planned.has(match.id)) && (
+															((match.side1_id && match.side2_id) ||
+																planned.has(match.id) ||
+																!!match.scheduled_at) && (
 																<MatchMeta
 																	match={match}
 																	planned={planned.get(match.id)}
