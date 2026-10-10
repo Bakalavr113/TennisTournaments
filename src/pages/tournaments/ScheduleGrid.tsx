@@ -4,6 +4,7 @@ import type { MatchRow } from '../../lib/bracket'
 import { roundLabelKey } from '../../lib/bracket'
 import { stageLabelOf } from '../../lib/matchLabel'
 import type { NameMap } from './Bracket'
+import { sideLabel } from './sideLabel'
 
 /**
  * The timetable as it hangs on the wall: a row per start time, a column per court. Answers
@@ -138,9 +139,9 @@ export function ScheduleGrid({
 							</Badge>
 							<span className="text-text-muted">{stageLabelOf(m, matches, labels)}</span>
 							<span className="min-w-0 truncate">
-								{names[m.side1_id ?? '']?.name ?? t('bracket.tbd')}
+								{sideLabel(m, 1, names, t, t('bracket.tbd'))}
 								<span className="text-text-muted"> — </span>
-								{names[m.side2_id ?? '']?.name ?? t('bracket.tbd')}
+								{sideLabel(m, 2, names, t, t('bracket.tbd'))}
 							</span>
 						</div>
 					))}

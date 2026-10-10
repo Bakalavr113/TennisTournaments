@@ -4,6 +4,7 @@ import { Badge, ClockIcon, Tabs } from '../../components/ui'
 import type { MatchRow } from '../../lib/bracket'
 import { roundLabelKey } from '../../lib/bracket'
 import type { ProposalMap } from './matchState'
+import { fromLabel } from './sideLabel'
 
 type Section = 'top' | 'bottom' | 'final'
 
@@ -13,6 +14,7 @@ export type SeedMap = Record<string, number>
 
 function PlayerLine({
 	id,
+	from,
 	names,
 	seeds,
 	isWinner,
@@ -21,6 +23,8 @@ function PlayerLine({
 	empty = false,
 }: {
 	id: string | null
+	/** the group place this side waits for («g3p2»), shown instead of «визначається» */
+	from?: string | null
 	names: NameMap
 	seeds: SeedMap
 	isWinner: boolean
@@ -37,7 +41,7 @@ function PlayerLine({
 			? '—'
 			: finished
 				? t('bracket.bye')
-				: t('bracket.tbd')
+				: (fromLabel(from, t) ?? t('bracket.tbd'))
 	return (
 		<div
 			className={`flex min-h-8 items-center gap-2 px-3 text-sm ${
@@ -251,6 +255,7 @@ export function Bracket({
 													>
 														<PlayerLine
 															id={match.side1_id}
+															from={match.side1_from}
 															names={names}
 															seeds={seeds}
 															isWinner={
@@ -263,6 +268,7 @@ export function Bracket({
 														<div className="mx-3 border-t border-border" />
 														<PlayerLine
 															id={match.side2_id}
+															from={match.side2_from}
 															names={names}
 															seeds={seeds}
 															isWinner={

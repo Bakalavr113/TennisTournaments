@@ -3,6 +3,7 @@ import { Badge, Button, ClockIcon } from '../../components/ui'
 import type { MatchRow } from '../../lib/bracket'
 import type { NameMap } from './Bracket'
 import type { ProposalMap } from './matchState'
+import { sideLabel } from './sideLabel'
 
 /**
  * Timeline of a tournament: matches with a time, grouped by day (then time, then court),
@@ -65,9 +66,9 @@ export function ScheduleView({
 				</span>
 				{!deadlines && m.court && <Badge tone="neutral">{t('groups.court', { n: m.court })}</Badge>}
 				<span className="min-w-0 flex-1 truncate">
-					{names[m.side1_id ?? '']?.name ?? '—'}
+					{sideLabel(m, 1, names, t, '—')}
 					<span className="text-text-muted"> vs </span>
-					{names[m.side2_id ?? '']?.name ?? '—'}
+					{sideLabel(m, 2, names, t, '—')}
 				</span>
 				{m.stage === 'lower' && (
 					<span className="text-xs text-text-muted">
