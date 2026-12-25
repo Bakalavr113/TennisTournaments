@@ -1,3 +1,4 @@
+import { format } from 'date-fns'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DateRange, RangeKey } from '../../lib/analytics'
@@ -13,7 +14,7 @@ const LABEL: Record<RangeKey, string> = {
 	all: 'profile.rangeAll',
 	custom: 'profile.rangeCustom',
 }
-const toInput = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '')
+const toInput = (d: Date | null) => (d ? format(d, 'yyyy-MM-dd') : '')
 const fmt = (d: Date | null) =>
 	d ? d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short', year: '2-digit' }) : '…'
 

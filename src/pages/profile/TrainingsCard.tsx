@@ -25,6 +25,7 @@ export function TrainingsCard() {
 	const [adding, setAdding] = useState(false)
 	const [minutes, setMinutes] = useState('60')
 	const [kind, setKind] = useState<Kind>('sparring')
+	// biome-ignore lint/plugin: the insert policy compares with current_date, which is UTC
 	const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
 	const [note, setNote] = useState('')
 
@@ -68,6 +69,7 @@ export function TrainingsCard() {
 	})
 
 	if (!myId) return null
+	// biome-ignore lint/plugin: trained_at is stored by the UTC day, see above
 	const monthAgo = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
 	const monthMinutes = (rows ?? [])
 		.filter((r) => r.trained_at >= monthAgo)
@@ -136,6 +138,7 @@ export function TrainingsCard() {
 						label={t('trainings.date')}
 						type="date"
 						value={date}
+						// biome-ignore lint/plugin: the insert policy rejects a day after current_date in UTC
 						max={new Date().toISOString().slice(0, 10)}
 						onChange={(e) => setDate(e.target.value)}
 					/>
