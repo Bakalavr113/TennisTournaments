@@ -80,7 +80,7 @@ export async function runTask({ cwd, ticket, policy = POLICY, log = () => {} }) 
 			...options,
 		})
 		costs.set(r.session ?? `${role}-${trail.length}`, r.cost)
-		trail.push({ role, model: options.model, ok: r.ok, turns: r.turns, ms: r.ms, error: r.error || undefined })
+		trail.push({ role, model: options.model, ok: r.ok, turns: r.turns, ms: r.ms, error: r.ok ? undefined : r.error })
 		log(`${role} (${options.model}) ${r.ok ? 'ok' : `failed: ${r.error}`} · $${spent().toFixed(2)}`)
 		return r
 	}
@@ -94,7 +94,9 @@ export async function runTask({ cwd, ticket, policy = POLICY, log = () => {} }) 
 	const routed = await call('router', {
 		model: policy.router,
 		schema: ROUTE,
-		prompt: `Size this task for a coding agent.\nsmall: one obvious place. medium: one area, but the rule or algorithm needs thought. large: several areas that can be done one after another.\nWhen unsure pick the larger size.\n${quote(ticket)}\nFiles:\n${files}`,
+		// sizing needs the ticket and the file names only; with tools it went off reading code
+		tools: '',
+		prompt: `Size this task for a coding agent from the ticket and the file names alone. Do not solve it.\nsmall: a text, a label or one obvious condition. medium: a rule or an algorithm to think through, even if the same fix lands in two or three files. large: several separate pieces of work that could be separate tickets.\nWhen unsure pick medium.\n${quote(ticket)}\nFiles:\n${files}`,
 	})
 	const size = routed.ok ? routed.data.size : 'medium'
 	const route = policy.routes[size]
@@ -163,8 +165,10 @@ export async function runTask({ cwd, ticket, policy = POLICY, log = () => {} }) 
 		verdict = await judge(diffOf(cwd, lyingAround))
 	}
 	if (!verdict.ok) return finish('needs-human', `no verdict: ${verdict.error}`, { size })
+	// an accepted change can still come with findings outside the ticket: the person must see them
+	const aside = verdict.data.problems.map((p) => `\nReviewer also noticed: ${p}`).join('')
 	return verdict.data.accept
-		? finish('ready-for-review', notes.join(' | '), { size })
+		? finish('ready-for-review', notes.join(' | ') + aside, { size })
 		: finish('needs-human', verdict.data.problems.join('\n'), { size })
 }
 

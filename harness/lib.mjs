@@ -36,7 +36,18 @@ const ALLOWED = [
  * anything not allowed is refused instead of waiting for an answer.
  * `cost` is the CLI's own estimate; for a resumed session it is the total of the whole session.
  */
-export function claude({ cwd, prompt, model, schema, resume, write = false, budget, turns, log }) {
+export function claude({
+	cwd,
+	prompt,
+	model,
+	schema,
+	resume,
+	write = false,
+	tools = write ? WORK_TOOLS : READ_TOOLS,
+	budget,
+	turns,
+	log,
+}) {
 	const args = [
 		'-p',
 		'--output-format=json',
@@ -45,8 +56,8 @@ export function claude({ cwd, prompt, model, schema, resume, write = false, budg
 		'--strict-mcp-config',
 		'--permission-prompts=none',
 		`--permission-mode=${write ? 'acceptEdits' : 'dontAsk'}`,
-		`--tools=${write ? WORK_TOOLS : READ_TOOLS}`,
-		`--allowedTools=${write ? ALLOWED.join(',') : READ_TOOLS}`,
+		`--tools=${tools}`,
+		`--allowedTools=${write ? ALLOWED.join(',') : tools}`,
 		`--max-turns=${turns}`,
 		`--max-budget-usd=${budget}`,
 	]

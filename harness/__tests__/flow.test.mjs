@@ -61,6 +61,17 @@ test('small: router, worker and judge, each on its own model, without secrets or
 	assert.match(readFileSync(join(cwd, '.harness/journal.jsonl'), 'utf8'), /ready-for-review/)
 })
 
+test('what the judge noticed outside the ticket reaches the person', async () => {
+	const { result, calls } = await play([
+		route('small'),
+		work('fixed'),
+		{ session: 'j', out: { accept: true, problems: ['the profile has the same bug'] } },
+	])
+	assert.equal(result.status, 'ready-for-review')
+	assert.match(result.why, /the profile has the same bug/)
+	assert.equal(flag(calls[0], 'tools'), '', 'the router has no tools')
+})
+
 test('red checks go back to the same session, and its cost is not counted twice', async () => {
 	const { result, calls } = await play([
 		route('medium'),

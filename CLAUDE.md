@@ -18,7 +18,7 @@ PWA for club tennis tournaments: React 19, Vite, TanStack Query, Supabase. Draw 
 
 ## Conventions
 
-- The interface is Ukrainian. Every string goes through `t()` and `src/i18n/uk.json`. The key test cannot see keys built at runtime, so check those yourself.
+- The interface is Ukrainian. Every string goes through `t()` and `src/i18n/uk.json`. A missing key shows the user its technical name.
 - Draw, group and timetable rules live in `src/lib` as pure functions with tests. Put logic there, not in `TournamentPage.tsx`, which has no test of its own.
 - Draws are random. Test a rule over many draws, not one.
 - `src/lib/features.ts` hides rating and friendly matches on purpose. Do not remove that code as unused.
