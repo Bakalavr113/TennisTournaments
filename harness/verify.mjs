@@ -83,9 +83,9 @@ function integrity() {
 	const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' })
 	if (!existsSync(join(ROOT, '.git'))) return { name: 'integrity', ok: true, out: '', ms: 0 }
 	const base = baseOf(ROOT)
-	const diff = git('diff', base, '--unified=0', '--', 'src')
+	const diff = git('diff', base, '--unified=0', '--', 'src', 'supabase/tests')
 	const deleted = git('diff', base, '--no-renames', '--name-only', '--diff-filter=D').split('\n')
-	const untracked = git('ls-files', '--others', '--exclude-standard', '--', 'src')
+	const untracked = git('ls-files', '--others', '--exclude-standard', '--', 'src', 'supabase/tests')
 		.split('\n')
 		.filter((f) => /\.(test|spec)\.tsx?$/.test(f))
 		.map((f) => `+++ b/${f}\n${readFileSync(join(ROOT, f), 'utf8').replace(/^/gm, '+')}`)

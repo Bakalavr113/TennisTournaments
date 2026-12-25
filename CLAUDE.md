@@ -10,7 +10,8 @@ PWA for club tennis tournaments: React 19, Vite, TanStack Query, Supabase. Draw 
 
 ## Database
 
-- There is no local database and no test for SQL: a green `verify` says nothing about migrations, RLS or RPCs. State that in your summary whenever you touch them.
+- `supabase/tests` applies every migration to an empty in-memory Postgres (PGlite) and tests results, draws and access. A change to an RPC, a policy or a table needs a test there. Cron, HTTP, storage and realtime are stubs: say so if you touch them.
+- `src/lib/__tests__/engine.ts` is a copy of `submit_match_result`. Change both together.
 - Migrations are applied by hand, dev first. Never edit an applied file, add a new one with a later timestamp.
 - An RPC is redefined in several migrations. The one in force is in the last file that mentions it.
 - After a schema change update `src/lib/database.types.ts` by hand and note the migration in `supabase/README.md`.

@@ -139,3 +139,7 @@
 ## Міграція 28.09 (гравці узгоджують час матчу)
 
 `20260928120000_match_schedule_proposals.sql` — таблиця `match_schedule_proposals`, RPC `propose_match_schedule(match, time, court?, location?)` і `respond_match_schedule(match, accept)`. Згода записує час/корт/місце в матч (тригер `match_schedule_notify` мовчить, обидві сторони отримують `schedule_accepted`); відмова шле `schedule_declined`. Час, виставлений адміном напряму, закриває відкриту пропозицію. Тільки багатоденні турніри в UI. Застосовано на dev 28.09.2026; прод — виконати файл.
+
+## Тести бази
+
+`supabase/tests` накочує всі міграції на порожній Postgres у пам'яті (PGlite, без Docker) і перевіряє результати, сітки та права. Запуск: `npx vitest run supabase/tests` або разом з усім через `npm run verify`. Dev і прод тести не чіпають. Нова міграція підхоплюється сама.

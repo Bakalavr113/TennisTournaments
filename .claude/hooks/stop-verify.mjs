@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const MAX_BLOCKS = 3
-const WATCHED = ['src', 'scripts', 'supabase/functions', '*.ts', '*.json', 'index.html']
+const WATCHED = ['src', 'scripts', 'supabase', '*.ts', '*.json', 'index.html']
 
 const event = JSON.parse(readFileSync(0, 'utf8'))
 const root = process.env.CLAUDE_PROJECT_DIR ?? event.cwd
