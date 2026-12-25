@@ -39,3 +39,9 @@ dev-dist
 
 # Playwright MCP scratch
 .playwright-mcp/
+
+# harness journal, transcripts and exam results
+.harness
+
+# personal Claude Code settings
+.claude/settings.local.json
