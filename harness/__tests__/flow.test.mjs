@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { runTask } from '../task.mjs'
-import { integrityProblems } from '../verify.mjs'
+import { integrityProblems, needsALook, verifyGit } from '../verify.mjs'
 
 const HERE = import.meta.dirname
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), 'harness-test-')))
@@ -150,4 +150,55 @@ test('skipped, focused and deleted tests are caught', () => {
 	const diff = "+++ b/src/a.test.ts\n+\tit.skip('x', () => {})\n+++ b/src/a.ts\n+const only = it.only"
 	assert.equal(integrityProblems(diff, []).length, 1)
 	assert.equal(integrityProblems('', ['src/b.test.ts', 'src/b.ts']).length, 1)
+})
+
+test('an applied migration is caught whichever way it was changed', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'migrations-'))
+	const git = (...args) =>
+		execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, stdio: 'ignore' })
+	const file = (name) => join(dir, 'supabase/migrations', name)
+	mkdirSync(join(dir, 'supabase/migrations'), { recursive: true })
+	for (const name of ['1.sql', '2.sql', '3.sql']) writeFileSync(file(name), `select '${name}';\n`)
+	git('init', '-q')
+	git('add', '.')
+	git('commit', '-qm', 'applied')
+	git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+	writeFileSync(file('4.sql'), 'select 4;')
+	assert.deepEqual(verifyGit(dir).problems, [])
+	git('add', '.')
+	git('commit', '-qm', 'new one')
+	assert.deepEqual(verifyGit(dir).problems, [])
+
+	writeFileSync(file('1.sql'), 'select 100;') // edited, then committed
+	git('commit', '-qam', 'edit')
+	rmSync(file('2.sql'))
+	renameSync(file('3.sql'), file('5.sql'))
+	writeFileSync(file('4.sql'), 'select 400;') // committed on this branch, so it may be on dev
+	assert.deepEqual(
+		verifyGit(dir).problems.map((p) => p.match(/\d\.sql/)[0]),
+		['1.sql', '2.sql', '3.sql', '4.sql'],
+	)
+	rmSync(dir, { recursive: true })
+})
+
+test('changed rules and old expectations are listed, new and moved ones are not', () => {
+	const diff = [
+		'--- a/src/a.test.ts',
+		'+++ b/src/a.test.ts',
+		'-\texpect(x).toBe(3)',
+		'+\texpect(x).toBeDefined()',
+		"-\tit('moved', run)",
+		"+\t\tit('moved', run)",
+		'--- /dev/null',
+		'+++ b/src/new.test.ts',
+		'+\texpect(y).toBe(1)',
+		'--- a/src/a.ts',
+		'+++ b/src/a.ts',
+		'-const x = 3',
+	].join('\n')
+	const look = needsALook(diff, ['src/a.ts', 'biome.json', 'package.json', '.claude/hooks/guard.mjs'])
+	assert.equal(look.length, 2)
+	assert.match(look[0], /biome\.json, package\.json, \.claude\/hooks\/guard\.mjs/)
+	assert.match(look[1], /src\/a\.test\.ts.*1.*\n.*toBe\(3\)$/)
+	assert.deepEqual(needsALook('', ['src/a.ts']), [])
 })

@@ -4,18 +4,36 @@
 		"HANDOFF_STALE_SECONDS": "3600"
 	},
 	"permissions": {
-		"allow": ["Bash(npm run verify)", "Bash(npm test)", "Bash(npm run lint)", "Bash(npx vitest run *)"],
-		"deny": ["Read(.env)", "Read(.env.development)", "Read(.env.production)", "Read(.env.local)"]
+		"allow": [
+			"Bash(npm run verify)",
+			"Bash(npm test)",
+			"Bash(npm run lint)",
+			"Bash(npx vitest run *)"
+		],
+		"deny": [
+			"Read(.env)",
+			"Read(.env.development)",
+			"Read(.env.production)",
+			"Read(.env.local)"
+		],
+		"ask": [
+			"Bash(dangerouslyDisableSandbox:true)"
+		]
+	},
+	"sandbox": {
+		"enabled": true
 	},
 	"hooks": {
 		"PreToolUse": [
 			{
-				"matcher": "^(Bash|Read|Edit|Write|NotebookEdit)$|^mcp__.*[Ss]upabase.*",
+				"matcher": "^(Bash|Read|Grep|Glob|Edit|Write|NotebookEdit)$|^mcp__.*[Ss]upabase.*",
 				"hooks": [
 					{
 						"type": "command",
 						"command": "node",
-						"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.mjs"],
+						"args": [
+							"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.mjs"
+						],
 						"timeout": 10,
 						"onFailure": "block"
 					}
@@ -28,14 +46,18 @@
 					{
 						"type": "command",
 						"command": "node",
-						"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-verify.mjs"],
+						"args": [
+							"${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-verify.mjs"
+						],
 						"timeout": 240,
 						"statusMessage": "Checking types, lint and tests"
 					},
 					{
 						"type": "command",
 						"command": "node",
-						"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-handoff.mjs"],
+						"args": [
+							"${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-handoff.mjs"
+						],
 						"timeout": 10
 					}
 				]

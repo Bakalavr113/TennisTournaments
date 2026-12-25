@@ -2,18 +2,19 @@
 /**
  * PreToolUse: stops the actions that cannot be undone by `git checkout`.
  * deny — never from an agent; ask — a person decides (in unattended runs «ask» means no).
- * The Bash patterns catch honest mistakes, not a determined bypass: real isolation is running
- * without secrets and without database tools, which harness/task.mjs does.
+ * The Bash patterns catch honest mistakes, not a determined bypass. What holds regardless of the
+ * command: the sandbox in settings.json hides .env files, and verify compares applied migrations.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { isAbsolute, relative, resolve } from 'node:path'
+import { isAbsolute, matchesGlob, relative, resolve } from 'node:path'
 
 const PROD_REF = 'iwghettslvobzcckvoth'
-const SECRET = /(^|[\s"'=/<>])\.env(?!\.example)(\.[\w*-]+)?(?=$|[\s"';|&<>)])/
-const MIGRATION = /^supabase\/migrations\/.+\.sql$/
+const SECRET = /(^|[\s"'=/<>])\.env(?!\.example)(\.[\w*-]+|[*?]\S*)?(?=$|[\s"';|&<>)])/
+const SECRET_FILES = ['.env', '.env.local', '.env.development', '.env.production']
+export const MIGRATION = /^supabase\/migrations\/.+\.sql$/
 /** the rules the agent is judged by: changing them is a person's call */
-const RULES = /^(\.claude\/|\.github\/|harness\/|biome\.json$|vitest\.config\.ts$|tsconfig[\w.]*\.json$)/
+export const RULES = /^(\.claude\/|\.github\/|harness\/|biome\.json$|vitest\.config\.ts$|tsconfig[\w.]*\.json$)/
 const DB_WRITE =
 	/__(apply_migration|execute_sql|deploy_edge_function|create_edge_function_secret|(create|delete|merge|rebase|reset)_branch|(pause|restore|create)_project|run_notebook)$/
 
@@ -26,6 +27,9 @@ const BASH = [
 	['ask', /\b(psql|vercel)\b/, 'This reaches a live database or deployment.'],
 	['ask', /\brm\s+-\w*[rR]\w*\s+(\S+\s+)*["']?(\.|\.\.|\/|~|\*|\.git|src|supabase|harness|\.claude)\/?["']?(\s|$)/, 'This deletes a whole project folder.'],
 ]
+
+/** a glob in a search also reaches ignored and hidden files; in matchesGlob `*` skips a leading dot */
+const reaches = (glob, name) => matchesGlob(name, glob) || matchesGlob(name.slice(1), glob)
 
 export function decide({ tool_name: tool, tool_input: input = {}, cwd }, { root, isTracked }) {
 	if (tool === 'Bash') {
@@ -42,13 +46,19 @@ export function decide({ tool_name: tool, tool_input: input = {}, cwd }, { root,
 			return ['deny', 'Production Supabase is off limits: prepare the SQL and let the owner run it.']
 		return ['ask', 'This changes a live Supabase project (dev). The owner confirms each write.']
 	}
-	const path = input.file_path ?? input.notebook_path
+	if (tool === 'Grep' || tool === 'Glob') {
+		const from = relative(root, resolve(cwd ?? root, input.path ?? '.'))
+		const glob = (tool === 'Grep' ? input.glob : input.pattern)?.replace(`${root}/`, '')
+		if (glob && (from === '' || from.startsWith('..')) && SECRET_FILES.some((f) => reaches(glob, f)))
+			return ['deny', 'This pattern also matches .env files, which hold keys. Name the file type, for example *.ts.']
+	}
+	const path = input.file_path ?? input.notebook_path ?? input.path
 	if (!path) return null
 	const rel = relative(root, isAbsolute(path) ? path : resolve(cwd ?? root, path))
 	const name = rel.split('/').pop()
 	if (/^\.env(\..+)?$/.test(name) && name !== '.env.example')
 		return ['deny', '.env files hold keys; use .env.example for the names.']
-	if (tool === 'Read') return null
+	if (['Read', 'Grep', 'Glob'].includes(tool)) return null
 	if (MIGRATION.test(rel) && isTracked(rel))
 		return ['deny', `${rel} is already applied. Add a new migration with a later timestamp instead.`]
 	if (rel === 'package-lock.json') return ['deny', 'Run npm install instead of editing the lockfile.']

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const MAX_BLOCKS = 3
-const WATCHED = ['src', 'scripts', 'supabase', '*.ts', '*.json', 'index.html']
+const WATCHED = ['src', 'scripts', 'supabase', '*.ts', '*.json', 'index.html', 'harness', '.claude', '.github']
 
 const event = JSON.parse(readFileSync(0, 'utf8'))
 const root = process.env.CLAUDE_PROJECT_DIR ?? event.cwd
@@ -40,10 +40,12 @@ const read = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '')
 if (read(greenFile) === state) process.exit(0)
 
 const blocks = Number(read(blocksFile) || 0)
-const { ok, report } = await verify()
+const { ok, report, look = [] } = await verify()
 if (ok) {
 	writeFileSync(greenFile, state)
 	writeFileSync(blocksFile, '0')
+	if (look.length > 0)
+		console.log(JSON.stringify({ systemMessage: `Checks are green. Look at these changes first:\n${look.join('\n')}` }))
 } else if (blocks >= MAX_BLOCKS) {
 	writeFileSync(blocksFile, '0')
 	console.log(

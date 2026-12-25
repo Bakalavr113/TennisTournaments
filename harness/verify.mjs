@@ -2,11 +2,13 @@
 /**
  * The one check command: types, lint, unit tests and test-integrity, in parallel.
  * Prints one line per check when green and only the useful tail when red, so a run costs an
- * agent little context. Exit code 0 = green, 1 = red.
+ * agent little context. Lines starting with «look» do not fail the run: a person reads them first.
+ * Exit code 0 = green, 1 = red.
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { RULES } from '../.claude/hooks/guard.mjs'
 
 const ROOT = process.env.HARNESS_ROOT ?? process.cwd()
 const TAIL = 45
@@ -79,28 +81,75 @@ export function integrityProblems(diff, deleted) {
 	return problems
 }
 
-function integrity() {
-	const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' })
-	if (!existsSync(join(ROOT, '.git'))) return { name: 'integrity', ok: true, out: '', ms: 0 }
-	const base = baseOf(ROOT)
-	const diff = git('diff', base, '--unified=0', '--', 'src', 'supabase/tests')
-	const deleted = git('diff', base, '--no-renames', '--name-only', '--diff-filter=D').split('\n')
-	const untracked = git('ls-files', '--others', '--exclude-standard', '--', 'src', 'supabase/tests')
-		.split('\n')
-		.filter((f) => /\.(test|spec)\.tsx?$/.test(f))
-		.map((f) => `+++ b/${f}\n${readFileSync(join(ROOT, f), 'utf8').replace(/^/gm, '+')}`)
-	const problems = integrityProblems([diff, ...untracked].join('\n'), deleted)
-	return { name: 'integrity', ok: problems.length === 0, out: problems.join('\n'), ms: 0 }
+const MAX_SHOWN = 3
+const isTestCode = (f) => /\.(test|spec)\.tsx?$|\/__tests__\/|^supabase\/tests\/|^src\/test\//.test(f)
+
+/**
+ * Allowed, but a person should see it first: changed rules, and lines that disappeared from
+ * existing tests. A line that only moved or was re-indented is not reported.
+ */
+export function needsALook(diff, changed) {
+	const look = []
+	const rules = changed.filter((f) => RULES.test(f) || f === 'package.json')
+	if (rules.length > 0) look.push(`rules changed: ${rules.join(', ')}`)
+	const files = new Map()
+	let file = ''
+	for (const line of diff.split('\n')) {
+		if (/^--- (a\/|\/dev\/null)/.test(line)) continue
+		if (line.startsWith('+++ ')) {
+			file = line.slice(6)
+			files.set(file, { gone: [], added: new Set() })
+		} else if (line.startsWith('-')) files.get(file)?.gone.push(line.slice(1).trim())
+		else if (line.startsWith('+')) files.get(file)?.added.add(line.slice(1).trim())
+	}
+	for (const [name, { gone, added }] of files) {
+		const lost = gone.filter((l) => /\w/.test(l) && !/^(import\b|\/\/|\*|\/\*)/.test(l) && !added.has(l))
+		if (!isTestCode(name) || lost.length === 0) continue
+		const more = lost.length > MAX_SHOWN ? [`… and ${lost.length - MAX_SHOWN} more`] : []
+		look.push(
+			[`${name}: old test lines changed or removed: ${lost.length}`, ...lost.slice(0, MAX_SHOWN), ...more].join('\n       '),
+		)
+	}
+	return look
+}
+
+/** Compares files, not commands, so it does not matter how a file was changed. */
+export function verifyGit(root) {
+	if (!existsSync(join(root, '.git'))) return { problems: [], look: [] }
+	const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+	const names = (...args) => git(...args).split('\n').filter(Boolean)
+	const base = baseOf(root)
+	const diff = git('diff', base, '--unified=0', '--no-renames', '--', 'src', 'supabase/tests')
+	const deleted = names('diff', base, '--no-renames', '--name-only', '--diff-filter=D')
+	const others = names('ls-files', '--others', '--exclude-standard')
+	const untracked = others
+		.filter((f) => /^(src|supabase\/tests)\/.*\.(test|spec)\.tsx?$/.test(f))
+		.map((f) => `+++ b/${f}\n${readFileSync(join(root, f), 'utf8').replace(/^/gm, '+')}`)
+	// against main for what is shipped, against HEAD for what was committed on this branch
+	const applied = [base, 'HEAD'].flatMap((ref) =>
+		names('diff', ref, '--no-renames', '--name-only', '--diff-filter=MDT', '--', 'supabase/migrations'),
+	)
+	return {
+		problems: [
+			...integrityProblems([diff, ...untracked].join('\n'), deleted),
+			...[...new Set(applied)]
+				.sort()
+				.map((f) => `${f}: an applied migration was changed. Restore it and add a new file with a later timestamp`),
+		],
+		look: needsALook(diff, [...names('diff', base, '--no-renames', '--name-only'), ...others]),
+	}
 }
 
 export async function verify() {
-	const results = [integrity(), ...(await Promise.all(CHECKS.map(run)))]
+	const { problems, look } = verifyGit(ROOT)
+	const integrity = { name: 'integrity', ok: problems.length === 0, out: problems.join('\n'), ms: 0 }
+	const results = [integrity, ...(await Promise.all(CHECKS.map(run)))]
 	const lines = results.map((r) => {
 		const head = `${r.ok ? 'ok  ' : 'FAIL'} ${r.name} (${(r.ms / 1000).toFixed(1)}s)`
 		if (r.ok) return head
 		return `${head}\n${r.out.trim().split('\n').slice(-TAIL).join('\n')}`
 	})
-	return { ok: results.every((r) => r.ok), report: lines.join('\n') }
+	return { ok: results.every((r) => r.ok), look, report: [...look.map((l) => `look ${l}`), ...lines].join('\n') }
 }
 
 if (import.meta.filename === process.argv[1]) {
