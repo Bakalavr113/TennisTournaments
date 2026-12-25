@@ -1,4 +1,8 @@
 {
+	"autoCompactWindow": 200000,
+	"env": {
+		"HANDOFF_STALE_SECONDS": "3600"
+	},
 	"permissions": {
 		"allow": ["Bash(npm run verify)", "Bash(npm test)", "Bash(npm run lint)", "Bash(npx vitest run *)"],
 		"deny": ["Read(.env)", "Read(.env.development)", "Read(.env.production)", "Read(.env.local)"]
@@ -27,6 +31,12 @@
 						"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-verify.mjs"],
 						"timeout": 240,
 						"statusMessage": "Checking types, lint and tests"
+					},
+					{
+						"type": "command",
+						"command": "node",
+						"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-handoff.mjs"],
+						"timeout": 10
 					}
 				]
 			}

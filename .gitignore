@@ -45,3 +45,6 @@ dev-dist
 
 # personal Claude Code settings
 .claude/settings.local.json
+
+# session notes for the next conversation
+HANDOFF*.md

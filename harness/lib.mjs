@@ -10,11 +10,12 @@ export const MODELS = {
 
 /** Only what the CLI needs: no tokens or keys from the shell reach the agent. */
 const cleanEnv = () =>
-	Object.fromEntries(
-		['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'FAKE_CLAUDE_PLAN']
+	Object.fromEntries([
+		['HARNESS_RUN', '1'],
+		...['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'FAKE_CLAUDE_PLAN']
 			.filter((k) => process.env[k])
 			.map((k) => [k, process.env[k]]),
-	)
+	])
 
 const READ_TOOLS = 'Read,Glob,Grep'
 const WORK_TOOLS = 'Bash,Read,Edit,Write,Glob,Grep'
