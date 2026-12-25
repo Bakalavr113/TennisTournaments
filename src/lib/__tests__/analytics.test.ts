@@ -25,7 +25,7 @@ const m = (over: Partial<MatchRecord>): MatchRecord => ({
 })
 
 describe('parseSets', () => {
-	it('reads winner-first scores from the player perspective', () => {
+	it('reads the score from the player perspective when side 1 won', () => {
 		expect(parseSets('6:4 3:6 10-7', true)).toEqual([
 			{ me: 6, opp: 4, tiebreak: false, superTiebreak: false },
 			{ me: 3, opp: 6, tiebreak: false, superTiebreak: false },
@@ -36,10 +36,39 @@ describe('parseSets', () => {
 			{ me: 4, opp: 6, tiebreak: false, superTiebreak: false },
 		])
 		expect(parseSets(null, true)).toEqual([])
+		expect(parseSets('w/o', true)).toEqual([])
+	})
+
+	it('reads it the same way when side 2 won: the score is stored side1:side2', () => {
+		const mine = (score: string, won: boolean) => parseSets(score, won).map((s) => [s.me, s.opp])
+		expect(mine('1:6 3:6', true)).toEqual([
+			[6, 1],
+			[6, 3],
+		])
+		expect(mine('1:6 3:6', false)).toEqual([
+			[1, 6],
+			[3, 6],
+		])
+		// side 2 lost the first set and took the super tie-break
+		expect(mine('6:4 3:6 7-10', true)).toEqual([
+			[4, 6],
+			[6, 3],
+			[10, 7],
+		])
 	})
 })
 
 describe('summarize', () => {
+	it('gives the sets and games of a side 2 win to the winner', () => {
+		const winner = summarize([m({ score: '1:6 3:6', won: true })])
+		expect([winner.setsWon, winner.setsLost]).toEqual([2, 0])
+		expect([winner.gamesWon, winner.gamesLost]).toEqual([12, 4])
+		expect([winner.straightSetWins, winner.comebacks]).toEqual([1, 0])
+		const loser = summarize([m({ score: '1:6 3:6', won: false })])
+		expect([loser.setsWon, loser.setsLost]).toEqual([0, 2])
+		expect([loser.gamesWon, loser.gamesLost]).toEqual([4, 12])
+	})
+
 	it('computes sets, games, tie-breaks, deciders, comebacks and streaks', () => {
 		const s = summarize([
 			m({ created_at: '2026-01-01', score: '6:4 6:3', won: true }),
