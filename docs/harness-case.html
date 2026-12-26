@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Agent harness case study</title>
+<meta name="claude:search" content="A case study of a harness for coding agents on a live tennis tournament app: what it blocks, what it checks, what it cost and what it did not prove. A long read with a court diagram, key figures and cost bars, in hard-court blue, clay and ball yellow. Also known as an AI coding guardrails case or a portfolio case.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1826);--ink:light-dark(#10223a,#eaf1f8);--soft:light-dark(#4a5b70,#a9bacb);--line:light-dark(#c9d5e2,#2b4058);--court:light-dark(#1d4f91,#17406f);--clay:light-dark(#ad4a25,#96401f);--claytext:light-dark(#ad4a25,#f0986f);--ball:#dcf047}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}
+.in{max-width:1160px;margin:auto}
+h1,h2,h3,p,ul,ol,figure{margin:0}
+h1{font-size:clamp(34px,4.6vw,52px);line-height:1.05;font-weight:800;font-stretch:112%;text-wrap:balance}
+h2{font-size:clamp(26px,3vw,36px);line-height:1.12;font-weight:750;text-wrap:balance;margin-bottom:14px}
+h3{font-size:19px;line-height:1.3;margin-bottom:6px}
+p{max-width:66ch}p+p{margin-top:12px}
+.court{background:var(--court);color:#fff}
+.clay{background:var(--clay);color:#fff}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(28px,5vw,72px);align-items:center}
+.hero p{font-size:19px;margin-top:20px}
+.hero small{display:block;font-size:15px;margin-top:22px;max-width:60ch}
+svg{display:block;width:100%;max-width:460px;height:auto;margin:auto}
+figcaption{font-size:14px;margin-top:10px;color:var(--soft)}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
+.figs b{display:block;font-size:clamp(32px,3.6vw,46px);line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.figs span{display:block;font-size:15px;line-height:1.4;margin-top:6px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;margin-top:26px}
+.three p{font-size:16px}
+.three strong{color:var(--claytext)}
+table{width:100%;border-collapse:collapse;margin-top:22px;font-size:16px}
+th,td{text-align:start;vertical-align:top;padding:13px 20px 13px 0;border-top:1px solid var(--line)}
+thead th{border:0;font-size:14px;color:var(--soft);font-weight:500;padding-block:0 8px}
+tbody th{font-weight:700;width:19%}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(28px,5vw,64px);align-items:start}
+.bar{margin-bottom:22px}
+.bar div{display:flex;justify-content:space-between;gap:12px;font-size:16px}
+.bar b{font-variant-numeric:tabular-nums}
+.bar i{display:block;height:26px;background:var(--court);margin-top:6px}
+.bar.best i{background:var(--clay)}
+.bar small{font-size:14px;color:var(--soft)}
+.note{font-size:14px;color:var(--soft)}
+ul,ol{padding-inline-start:1.2em}li{max-width:66ch;margin-top:10px}li::marker{font-weight:700}
+.clay ul{columns:2;column-gap:56px}.clay li{break-inside:avoid;margin:0 0 14px}
+img{display:block;width:100%;height:auto;border:1px solid var(--line)}
+@media(max-width:860px){.hero,.split,.three{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.clay ul{columns:1}}
+@media(max-width:600px){thead{display:none}tr{display:block;padding:12px 0;border-top:1px solid var(--line)}th,td{display:block;border:0;padding:2px 0}tbody th{width:auto}}
+</style>
+</head>
+<body>
+
+<header class="band court"><div class="in hero">
+<div>
+<h1>The agent can’t call it done while the checks are red</h1>
+<p>A coding agent writes quickly and reports success with confidence, whether or not the app works. On a live tennis tournament app we put checks around the agent. It gets the failures back and fixes them itself. After three failed attempts it stops and a person is told.</p>
+<small>Transcarpatia Tennis: draws, courts, live standings and player profiles for a tennis club. React, TypeScript and Supabase, 55 database migrations, one developer working with Claude Code. Built and measured on 25 and 26 December 2026.</small>
+</div>
+<figure>
+<svg viewBox="0 0 460 590" role="img" aria-label="A tennis court as a diagram. The agent on the near side sends a change to the net, which is the checks. Red sends it back, three attempts at most. Green passes to a person on the far side, who reviews and merges. Keys, production and applied migrations are out of bounds." font-family="Archivo, Arial, sans-serif" font-size="17">
+<defs>
+<marker id="y" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#dcf047"/></marker>
+<marker id="w" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#fff"/></marker>
+</defs>
+<rect width="460" height="590" fill="var(--clay)"/>
+<rect x="50" y="34" width="360" height="490" fill="var(--court)" stroke="#fff" stroke-width="4"/>
+<g stroke="#fff" stroke-width="3" opacity=".55"><path d="M92 34V524M368 34V524M92 152H368M92 406H368"/></g>
+<path d="M322 398V152" stroke="#dcf047" stroke-width="4" marker-end="url(#y)"/>
+<circle cx="322" cy="128" r="12" fill="#dcf047"/>
+<path d="M134 318V396" stroke="#fff" stroke-width="4" stroke-dasharray="9 7" marker-end="url(#w)"/>
+<path d="M36 279H424" stroke="#fff" stroke-width="7"/>
+<rect x="84" y="244" width="292" height="70" fill="#fff"/>
+<g text-anchor="middle">
+<text x="230" y="273" fill="#10223a" font-weight="750" font-size="19">Checks</text>
+<text x="230" y="297" fill="#10223a">types, tests, database, browser</text>
+<g fill="#fff">
+<text x="230" y="70" font-weight="750" font-size="19">A person</text><text x="230" y="94">reviews and merges</text>
+<text x="230" y="452" font-weight="750" font-size="19">The agent</text><text x="230" y="476">writes a change</text>
+<text x="230" y="550">Out of bounds: keys, production,</text><text x="230" y="572">applied migrations</text>
+</g></g>
+<g fill="#fff"><text x="150" y="350">Red: fix it,</text><text x="150" y="372">three tries</text><text x="308" y="206" text-anchor="end">Green: goes on</text></g>
+</svg>
+</figure>
+</div></header>
+
+<section class="band"><div class="in figs">
+<div><b>19 of 19</b><span>deliberate breakages caught, 15 in the database and 4 in the browser. The first browser version missed one of its four.</span></div>
+<div><b>402</b><span>automated tests, 33 of them on an in-memory Postgres built from the app’s own migrations.</span></div>
+<div><b>30 seconds</b><span>for every check on a laptop, browser included. About 10 without it. No keys, no model calls.</span></div>
+<div><b>8 of 8</b><span>old end-to-end tests passed on their first run since September. Failing CI had been keeping them from starting.</span></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+<h2>Three problems it brought to light</h2>
+<div class="three">
+<div><h3>CI had been red for over two months</h3><p>Two timetable tests expected Kyiv time, and the server runs in UTC. The last green run was on 12 September. <strong>Now</strong> tests always run in the club’s time zone, and the main branch is green again.</p></div>
+<div><h3>Winners saw their won sets as lost</h3><p>When the side listed second won, its sets were counted the wrong way round. A model reviewing another task noticed it. <strong>Now</strong> the statistics are right, and a test fails if the error returns.</p></div>
+<div><h3>Our own protection had a hole</h3><p>The agent could not read a key file, but a test it wrote could, because checks ran outside the sandbox. We found this with a made-up key. <strong>Now</strong> the checks run in a sandbox of their own.</p></div>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+<h2>Wishes are written down, limits are enforced</h2>
+<p>A sentence in a prompt can be ignored. So the written rules fit in 28 lines, and anything that must not happen is stopped by code.</p>
+<table>
+<thead><tr><th>Layer</th><th>What it does</th><th>Example from this app</th></tr></thead>
+<tbody>
+<tr><th>Rules</th><td>Tell the agent what the code does not show</td><td>One database function has a copy in TypeScript, so both change together</td></tr>
+<tr><th>Limits</th><td>Block an action or ask a person first</td><td>Key files cannot be read; a write to the live test database needs a yes</td></tr>
+<tr><th>Checks</th><td>One command for types, style, tests, database and browser</td><td>Whole tournaments of 2 to 43 players are played through the app’s own database functions</td></tr>
+<tr><th>Honesty checks</th><td>Notice when green was reached the wrong way</td><td>A skipped test or an edited old migration turns the run red</td></tr>
+<tr><th>Exam</th><td>Measures a change to the harness itself</td><td>13 finished tasks from this repository, given to the agent again</td></tr>
+<tr><th>Journal</th><td>Keeps each mistake with the result before and after</td><td>Failed experiments are recorded too</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band"  style="padding-top:0"><div class="in split">
+<div>
+<h2>The cheaper model did the same work for 60% less</h2>
+<p>We gave agents four hard tasks from the app’s history, with the real solution hidden. A task counted only if hidden tests and type checks passed.</p>
+<p>Before spending money we tested the exam itself. Doing nothing scored 0 of 13. The real solutions scored 13 of 13.</p>
+<p class="note">One run per task, so equal quality is not proven. Costs are estimates by the Claude Code command line. All paid experiments together came to about $18.</p>
+</div>
+<div role="img" aria-label="Cost of four hard tasks: Opus without the harness $5.25 with 3 of 4 solved, Opus with it $5.47 with 4 of 4, Sonnet with it $2.19 with 4 of 4">
+<div class="bar"><div><span>Opus, no harness</span><b>$5.25</b></div><i style="width:96%"></i><small>3 of 4 solved, 233 seconds a task</small></div>
+<div class="bar"><div><span>Opus, with harness</span><b>$5.47</b></div><i style="width:100%"></i><small>4 of 4 solved, 265 seconds a task</small></div>
+<div class="bar best"><div><span>Sonnet, with harness</span><b>$2.19</b></div><i style="width:40%"></i><small>4 of 4 solved, 165 seconds a task</small></div>
+</div>
+</div></section>
+
+<section class="band clay"><div class="in">
+<h2>What this does not prove</h2>
+<ul>
+<li>That agents solve more tasks with a harness. The gap was one task in four, which is noise, and the checks never had to send work back in the Opus runs.</li>
+<li>That it fits every codebase. It has run on one project so far.</li>
+<li>That nothing gets through. Five browser scenarios cover the main paths. Email, file uploads and live updates are not covered.</li>
+<li>That a determined agent cannot get round it. It stops honest mistakes. The sandbox for the checks works on macOS only.</li>
+</ul>
+</div></section>
+
+<section class="band"><div class="in split">
+<div>
+<h2>How it would start on your codebase</h2>
+<ol>
+<li><strong>Look.</strong> Read the repository, its CI and its past bugs. Agree on what an agent must never touch.</li>
+<li><strong>Protect.</strong> Put those limits in code, and make one command run every check.</li>
+<li><strong>Measure.</strong> Build an exam from 10 to 15 of your own finished tasks, and prove that it tells a fix from no fix.</li>
+<li><strong>Report.</strong> Show results before and after, with the costs and the experiments that failed.</li>
+</ol>
+<p style="margin-top:18px">The hooks, the check runner and the exam carry over. The rules, the tests and the exam tasks have to come from your project, and that is most of the work.</p>
+</div>
+<figure><img src="media/timetable.png" alt="Timetable from the app: four courts, a row for each start time, with scores of finished matches"><figcaption>The app behind the case: a club day on four courts. The interface is in Ukrainian and the players are made up.</figcaption></figure>
+</div></section>
+
+</body>
+</html>

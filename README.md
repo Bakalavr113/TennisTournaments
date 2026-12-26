@@ -129,6 +129,8 @@ npm run dev
 | `npm test` | Unit, scenario, component and database tests |
 | `npm run build` | Production build; `npm run build:dev` uses the dev keys |
 
+How coding agents are kept in check here, with numbers and limits: [case study](docs/harness-case.html), [journal](docs/harness-log.md) (Ukrainian).
+
 | Where | What is there |
 | --- | --- |
 | [`src/lib/bracket.ts`](src/lib/bracket.ts) | Seeding, byes, brackets, placement matches |
