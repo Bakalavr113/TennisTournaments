@@ -166,6 +166,32 @@ describe('who may do what', () => {
 			await expect(contact('guest')).rejects.toThrow('permission denied')
 		})
 
+		it('challenging a player to a friendly match does not reveal their phone', async () => {
+			const { rows } = await db.as<{ id: string }>(
+				stranger,
+				'select public.create_friendly_match($1) as id',
+				[ivan],
+			)
+			await expect(
+				db.as(stranger, 'select * from public.get_opponent_contact($1)', [rows[0].id]),
+			).rejects.toThrow('no access')
+		})
+
+		it('everyone reads player names, nobody changes or deletes a player through them', async () => {
+			const people = 'select id, first_name from public.profiles order by id'
+			const before = await db.rows(people)
+			for (const who of ['guest', stranger, admin]) {
+				const names = await db.as(who, 'select id from public.public_player_names')
+				expect(names.rows).toHaveLength(before.length)
+				for (const attack of [
+					"update public.public_player_names set first_name = 'X' where id = $1",
+					'delete from public.public_player_names where id = $1',
+				])
+					await expect(db.as(who, attack, [petro])).rejects.toThrow('permission denied')
+			}
+			expect(await db.rows(people)).toEqual(before)
+		})
+
 		it('notifications are private', async () => {
 			await propose(first)
 			const mine = 'select user_id from public.notifications'
@@ -179,6 +205,14 @@ describe('who may do what', () => {
 			expect(
 				await db.rows(
 					"select tablename from pg_tables where schemaname = 'public' and not rowsecurity",
+				),
+			).toEqual([])
+		})
+
+		it('no view that skips row level security can be written to', async () => {
+			expect(
+				await db.rows(
+					"select c.relname, r.role, p.action from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join (values ('anon'), ('authenticated')) r(role) cross join (values ('insert'), ('update'), ('delete')) p(action) where n.nspname = 'public' and c.relkind = 'v' and not coalesce(c.reloptions::text, '') like '%security_invoker=true%' and has_table_privilege(r.role, c.oid, p.action)",
 				),
 			).toEqual([])
 		})
