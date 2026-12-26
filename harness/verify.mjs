@@ -39,7 +39,7 @@ const canListen = () =>
 		server.listen(0, '127.0.0.1', () => server.close(() => resolve(true)))
 	})
 
-const HOOKS = ['harness', process.execPath, ['--test', 'harness/__tests__/*.test.mjs']]
+const HOOKS = ['harness', process.execPath, ['--test', '--test-reporter=spec', 'harness/__tests__/*.test.mjs']]
 
 function run([name, cmd, args]) {
 	const started = Date.now()
