@@ -5,8 +5,18 @@
 	},
 	"files": {
 		"ignoreUnknown": true,
-		"includes": ["src/**", "scripts/**", "supabase/functions/**", "*.ts", "*.json", "index.html"]
+		"includes": [
+			"src/**",
+			"scripts/**",
+			"supabase/functions/**",
+			"supabase/tests/**",
+			"e2e-local/**",
+			"*.ts",
+			"*.json",
+			"index.html"
+		]
 	},
+	"plugins": ["./harness/local-date.grit"],
 	"formatter": {
 		"enabled": true,
 		"indentStyle": "tab",

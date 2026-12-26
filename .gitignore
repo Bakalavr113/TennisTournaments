@@ -39,3 +39,15 @@ dev-dist
 
 # Playwright MCP scratch
 .playwright-mcp/
+
+# harness journal, transcripts and exam results
+.harness
+
+# personal Claude Code settings
+.claude/settings.local.json
+
+# session notes for the next conversation
+HANDOFF*.md
+
+# isolated copies made by `claude --worktree`
+.claude/worktrees/

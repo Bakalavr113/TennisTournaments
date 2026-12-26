@@ -1,0 +1,8 @@
+// `toISOString()` is UTC: local midnight in Kyiv becomes the day before.
+`$date.toISOString().slice(0, 10)` where {
+	register_diagnostic(
+		span = $date,
+		message = "This is the UTC day, not the player's: at night in Ukraine it is yesterday. Use format(date, 'yyyy-MM-dd') from date-fns. If the value is compared with the database's current_date (UTC), keep it and say so in a biome-ignore comment.",
+		severity = "error"
+	)
+}

@@ -54,29 +54,28 @@ export function inRange(iso: string, range: DateRange): boolean {
 export type ParsedSet = { me: number; opp: number; tiebreak: boolean; superTiebreak: boolean }
 
 /**
- * Sets of a score string from the player's perspective. Scores are stored winner-first
- * («6:4 3:6 10-7»), so for a loss the sides are flipped. Tie-break detail «(7-4)» is dropped.
+ * Sets of a score string from the player's perspective. Scores are stored side1:side2, as typed,
+ * and a match record does not say which side the player was. The score itself does: whoever won the
+ * match won more sets, so the numbers are flipped when that contradicts `won`. Tie-break detail
+ * «(7-4)» is dropped.
  */
 export function parseSets(score: string | null, won: boolean): ParsedSet[] {
 	if (!score) return []
-	return score
+	const sets = score
 		.trim()
 		.split(/\s+/)
 		.map((raw) => {
 			const clean = raw.replace(/\(.*?\)/g, '')
-			const sep = clean.includes(':') ? ':' : '-'
-			const [a, b] = clean.split(sep).map((n) => Number.parseInt(n, 10))
-			if (!Number.isFinite(a) || !Number.isFinite(b)) return null
-			const superTiebreak = sep === '-'
-			const [me, opp] = won ? [a, b] : [b, a]
-			return {
-				me,
-				opp,
-				superTiebreak,
-				tiebreak: !superTiebreak && Math.max(me, opp) === 7 && Math.min(me, opp) === 6,
-			}
+			const superTiebreak = !clean.includes(':')
+			const [a, b] = clean.split(superTiebreak ? '-' : ':').map((n) => Number.parseInt(n, 10))
+			const tiebreak = !superTiebreak && Math.max(a, b) === 7 && Math.min(a, b) === 6
+			return { a, b, tiebreak, superTiebreak }
 		})
-		.filter((s): s is ParsedSet => s !== null)
+		.filter(({ a, b }) => Number.isFinite(a) && Number.isFinite(b))
+	const side1Won = sets.reduce((lead, { a, b }) => lead + Math.sign(a - b), 0) >= 0
+	return sets.map(({ a, b, ...kind }) =>
+		side1Won === won ? { me: a, opp: b, ...kind } : { me: b, opp: a, ...kind },
+	)
 }
 
 export type Summary = {
