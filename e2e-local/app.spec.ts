@@ -117,10 +117,10 @@ test('groups: the first bracket slot fills once a group is over', async ({ page 
 	await expect(openMatches(page)).toHaveCount(6)
 	for (let left = 5; left >= 0; left--) {
 		await enterResult(page, left % 2 ? '60' : '63')
-		// the bracket opens by itself when somebody is through; go back for the other group matches
-		if (left) await tab(page, 'Групи').click()
+		// the bracket is made in the background; the admin stays with the other group matches
 		if (left) await expect(openMatches(page)).toHaveCount(left)
 	}
+	await expect(tab(page, 'Групи')).toHaveAttribute('aria-selected', 'true')
 	await tab(page, 'Сітка').click()
 	await expect(openMatches(page).first()).toBeVisible()
 	await expect(page.getByText(/місце з групи|Група \d · /)).toHaveCount(0)

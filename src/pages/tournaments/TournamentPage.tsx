@@ -513,8 +513,9 @@ export function TournamentPage() {
 			// as it is and each new match takes the first free court once the groups it waits for are over
 			if (withHours) await packBracket([...fresh, ...(rows as MatchRow[])])
 		},
-		onSuccess: async () => {
-			setStageTab('bracket')
+		onSuccess: async (_made, options) => {
+			// made after a group result, it must not take the admin away from the other group matches
+			if (!options.onlyOnceSomeoneIsThrough) setStageTab('bracket')
 			await invalidate()
 		},
 	})
