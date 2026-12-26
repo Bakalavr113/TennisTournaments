@@ -18,6 +18,10 @@
 		"harness:task": "node harness/task.mjs",
 		"build:dev": "tsc -b && vite build --mode development",
 		"preview:dev": "vite preview --mode development",
+		"verify:ui": "playwright test -c playwright.local.config.ts",
+		"dev:local": "node harness/dev-local.mjs",
+		"db:compare": "node --experimental-strip-types --no-warnings harness/db-compare.ts",
+		"harness:report": "node harness/report.mjs",
 		"test:e2e": "playwright test",
 		"test:e2e:ui": "playwright test --ui",
 		"email:templates": "node --experimental-strip-types scripts/build-email-templates.ts"

@@ -8,6 +8,8 @@ PWA for club tennis tournaments: React 19, Vite, TanStack Query, Supabase. Draw 
 - A bug fix comes with a test that fails without the fix. Run the test before the fix and see it red.
 - If you cannot fix something, say so. Do not skip a test, loosen a type or silence a lint rule to get green.
 
+- What a user sees is checked in a browser by `e2e-local`, on a local backend built from the migrations: no keys, no dev data. A new screen or button gets a scenario there. The Stop hook runs it; from the shell of a sandboxed agent `npm run verify:ui` cannot open a port. `npm run dev:local` starts the same app to click through.
+
 ## Database
 
 - `supabase/tests` applies every migration to an empty in-memory Postgres (PGlite) and tests results, draws and access. A change to an RPC, a policy or a table needs a test there. Cron, HTTP, storage and realtime are stubs: say so if you touch them.

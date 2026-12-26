@@ -48,3 +48,6 @@ dev-dist
 
 # session notes for the next conversation
 HANDOFF*.md
+
+# isolated copies made by `claude --worktree`
+.claude/worktrees/

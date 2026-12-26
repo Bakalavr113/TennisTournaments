@@ -17,7 +17,7 @@ import { judgePrompt, runTask, VERDICT_SCHEMA } from '../task.mjs'
 
 const REPO = join(import.meta.dirname, '..', '..')
 const CACHE = join(homedir(), '.cache', 'tennis-harness')
-const OVERLAY = ['CLAUDE.md', '.claude/settings.json', '.claude/hooks', 'harness/verify.mjs']
+const OVERLAY = ['CLAUDE.md', '.claude/settings.json', '.claude/hooks', '.claude/skills', 'harness/verify.mjs']
 const isTest = (f) => /__tests__\/|\.test\.tsx?$|^src\/test\/|^vitest\.config\.ts$/.test(f)
 
 const { values: opt, positionals } = parseArgs({

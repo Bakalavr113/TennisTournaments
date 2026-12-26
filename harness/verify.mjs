@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * The one check command: types, lint, unit tests and test-integrity, in parallel.
+ * The one check command: types, lint, tests and test-integrity in parallel, then the browser
+ * checks if the change can be seen in the app.
  * Prints one line per check when green and only the useful tail when red, so a run costs an
  * agent little context. Lines starting with «look» do not fail the run: a person reads them first.
  * Exit code 0 = green, 1 = red.
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { RULES } from '../.claude/hooks/guard.mjs'
 
@@ -24,6 +26,20 @@ const CHECKS = [
 	// the default 5 s per test gives a false red on a loaded laptop
 	['tests', bin('vitest'), ['run', '--reporter=dot', '--silent', '--testTimeout=30000', ...WORKERS]],
 ]
+
+const BROWSER = ['browser', bin('playwright'), ['test', '-c', 'playwright.local.config.ts', '--reporter=dot']]
+const VISIBLE =
+	/^(src\/(?!.*(__tests__|\.test\.)).*\.(tsx?|css|json)|e2e-local\/.*|supabase\/migrations\/.*|index\.html|(vite|playwright\.local)\.config\.ts)$/
+
+/** the sandbox of an agent's shell forbids listening on a port; the Stop hook runs outside it */
+const canListen = () =>
+	new Promise((resolve) => {
+		const server = createServer()
+		server.on('error', () => resolve(false))
+		server.listen(0, '127.0.0.1', () => server.close(() => resolve(true)))
+	})
+
+const HOOKS = ['harness', process.execPath, ['--test', 'harness/__tests__/*.test.mjs']]
 
 function run([name, cmd, args]) {
 	const started = Date.now()
@@ -91,7 +107,7 @@ const isTestCode = (f) => /\.(test|spec)\.tsx?$|\/__tests__\/|^supabase\/tests\/
 export function needsALook(diff, changed) {
 	const look = []
 	const rules = changed.filter((f) => RULES.test(f) || f === 'package.json')
-	if (rules.length > 0) look.push(`rules changed: ${rules.join(', ')}`)
+	if (rules.length > 0) look.push({ files: rules, text: `rules changed: ${rules.join(', ')}` })
 	const files = new Map()
 	let file = ''
 	for (const line of diff.split('\n')) {
@@ -106,16 +122,15 @@ export function needsALook(diff, changed) {
 		const lost = gone.filter((l) => /\w/.test(l) && !/^(import\b|\/\/|\*|\/\*)/.test(l) && !added.has(l))
 		if (!isTestCode(name) || lost.length === 0) continue
 		const more = lost.length > MAX_SHOWN ? [`… and ${lost.length - MAX_SHOWN} more`] : []
-		look.push(
-			[`${name}: old test lines changed or removed: ${lost.length}`, ...lost.slice(0, MAX_SHOWN), ...more].join('\n       '),
-		)
+		const head = `${name}: old test lines changed or removed: ${lost.length}`
+		look.push({ files: [name], text: [head, ...lost.slice(0, MAX_SHOWN), ...more].join('\n       ') })
 	}
 	return look
 }
 
 /** Compares files, not commands, so it does not matter how a file was changed. */
 export function verifyGit(root) {
-	if (!existsSync(join(root, '.git'))) return { problems: [], look: [] }
+	if (!existsSync(join(root, '.git'))) return { problems: [], look: [], visible: false, harness: false }
 	const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 	const names = (...args) => git(...args).split('\n').filter(Boolean)
 	const base = baseOf(root)
@@ -125,6 +140,7 @@ export function verifyGit(root) {
 	const untracked = others
 		.filter((f) => /^(src|supabase\/tests)\/.*\.(test|spec)\.tsx?$/.test(f))
 		.map((f) => `+++ b/${f}\n${readFileSync(join(root, f), 'utf8').replace(/^/gm, '+')}`)
+	const changed = [...names('diff', base, '--no-renames', '--name-only'), ...others]
 	// against main for what is shipped, against HEAD for what was committed on this branch
 	const applied = [base, 'HEAD'].flatMap((ref) =>
 		names('diff', ref, '--no-renames', '--name-only', '--diff-filter=MDT', '--', 'supabase/migrations'),
@@ -136,24 +152,33 @@ export function verifyGit(root) {
 				.sort()
 				.map((f) => `${f}: an applied migration was changed. Restore it and add a new file with a later timestamp`),
 		],
-		look: needsALook(diff, [...names('diff', base, '--no-renames', '--name-only'), ...others]),
+		look: needsALook(diff, changed),
+		harness: changed.some((f) => /^(harness|\.claude\/hooks)\//.test(f)),
+		visible: changed.some((f) => VISIBLE.test(f)),
 	}
 }
 
 export async function verify() {
-	const { problems, look } = verifyGit(ROOT)
+	const { problems, look, visible, harness } = verifyGit(ROOT)
 	const integrity = { name: 'integrity', ok: problems.length === 0, out: problems.join('\n'), ms: 0 }
-	const results = [integrity, ...(await Promise.all(CHECKS.map(run)))]
+	const checks = harness && existsSync(join(ROOT, 'harness/__tests__')) ? [...CHECKS, HOOKS] : CHECKS
+	const results = [integrity, ...(await Promise.all(checks.map(run)))]
+	let skipped = ''
+	// after the rest and only if it is green: a browser on broken code takes long and says little
+	if (visible && existsSync(join(ROOT, 'playwright.local.config.ts')) && results.every((r) => r.ok)) {
+		if (await canListen()) results.push(await run(BROWSER))
+		else skipped = 'skip browser: this shell may not open ports. The Stop hook runs it when you finish.'
+	}
 	const lines = results.map((r) => {
 		const head = `${r.ok ? 'ok  ' : 'FAIL'} ${r.name} (${(r.ms / 1000).toFixed(1)}s)`
 		if (r.ok) return head
 		return `${head}\n${r.out.trim().split('\n').slice(-TAIL).join('\n')}`
 	})
-	return { ok: results.every((r) => r.ok), look, report: [...look.map((l) => `look ${l}`), ...lines].join('\n') }
+	return { ok: results.every((r) => r.ok), look, report: [...look.map((l) => `look ${l.text}`), ...lines, skipped].filter(Boolean).join('\n') }
 }
 
 if (import.meta.filename === process.argv[1]) {
-	const { ok, report } = await verify()
-	console.log(report)
+	const { ok, report, look } = await verify()
+	console.log(process.argv.includes('--json') ? JSON.stringify({ ok, report, look }) : report)
 	process.exit(ok ? 0 : 1)
 }

@@ -10,6 +10,7 @@
 			"scripts/**",
 			"supabase/functions/**",
 			"supabase/tests/**",
+			"e2e-local/**",
 			"*.ts",
 			"*.json",
 			"index.html"

@@ -8,6 +8,7 @@
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { sandboxed } from '../.claude/hooks/sandboxed.mjs'
 import { claude, git, journal } from './lib.mjs'
 
 /** the calibration knobs: change one, repeat the exam, keep or revert */
@@ -43,7 +44,8 @@ const quote = (ticket) =>
 
 const check = (cwd) =>
 	new Promise((resolve) => {
-		execFile('node', [join(cwd, 'harness', 'verify.mjs')], { cwd, maxBuffer: 1e7 }, (e, out) =>
+		const [cmd, args] = sandboxed(cwd, 'node', [join(cwd, 'harness', 'verify.mjs')])
+		execFile(cmd, args, { cwd, maxBuffer: 1e7 }, (e, out) =>
 			resolve({ ok: !e, report: out }),
 		)
 	})

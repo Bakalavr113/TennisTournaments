@@ -4,6 +4,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { canSandbox, sandboxed } from '../../.claude/hooks/sandboxed.mjs'
+import { summary } from '../../.claude/hooks/stop-journal.mjs'
 import { runTask } from '../task.mjs'
 import { integrityProblems, needsALook, verifyGit } from '../verify.mjs'
 
@@ -20,12 +22,11 @@ function project() {
 	writeFileSync(
 		join(dir, 'harness/verify.mjs'),
 		`import { readFileSync } from 'node:fs'
-export const baseOf = () => 'HEAD'
 export const verify = async () => {
 	const ok = readFileSync(new URL('../src/state.txt', import.meta.url), 'utf8') !== 'red'
 	return { ok, report: ok ? 'ok' : 'FAIL tests' }
 }
-if (import.meta.filename === process.argv[1]) { const r = await verify(); console.log(r.report); process.exit(r.ok ? 0 : 1) }`,
+if (import.meta.filename === process.argv[1]) { const r = await verify(); console.log(process.argv.includes('--json') ? JSON.stringify(r) : r.report); process.exit(r.ok ? 0 : 1) }`,
 	)
 	const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'commit.gpgsign=false', ...a], { cwd: dir })
 	git('init', '-q')
@@ -198,7 +199,75 @@ test('changed rules and old expectations are listed, new and moved ones are not'
 	].join('\n')
 	const look = needsALook(diff, ['src/a.ts', 'biome.json', 'package.json', '.claude/hooks/guard.mjs'])
 	assert.equal(look.length, 2)
-	assert.match(look[0], /biome\.json, package\.json, \.claude\/hooks\/guard\.mjs/)
-	assert.match(look[1], /src\/a\.test\.ts.*1.*\n.*toBe\(3\)$/)
+	assert.match(look[0].text, /biome\.json, package\.json, \.claude\/hooks\/guard\.mjs/)
+	assert.match(look[1].text, /src\/a\.test\.ts.*1.*\n.*toBe\(3\)$/)
 	assert.deepEqual(needsALook('', ['src/a.ts']), [])
+})
+
+test('Stop hook: a changed rule is shown once, and again only after it changes again', () => {
+	const dir = project()
+	mkdirSync(join(dir, '.claude'))
+	cpSync(join(HERE, '../../.claude/hooks'), join(dir, '.claude/hooks'), { recursive: true })
+	const verify = join(dir, 'harness/verify.mjs')
+	const look = "[{ files: ['biome.json', 'package.json'], text: 'rules changed: biome.json, package.json' }]"
+	writeFileSync(verify, readFileSync(verify, 'utf8').replace('return { ok,', `return { look: ${look}, ok,`))
+	const change = (name, text) => {
+		writeFileSync(join(dir, name), text)
+		const r = spawnSync('node', [join(dir, '.claude/hooks/stop-verify.mjs')], {
+			input: JSON.stringify({ session_id: dir, cwd: dir }),
+			env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+			encoding: 'utf8',
+		})
+		assert.equal(r.status, 0, r.stderr)
+		return r.stdout && JSON.parse(r.stdout).systemMessage
+	}
+	assert.match(change('biome.json', '{}'), /rules changed: biome\.json, package\.json$/)
+	assert.equal(change('src/a.ts', '1'), '')
+	assert.match(change('biome.json', '{"a":1}'), /rules changed: biome\.json$/)
+})
+
+test('the session journal counts answers once and keeps no text', () => {
+	const answer = (id, output_tokens) => ({ type: 'assistant', message: { id, model: 'claude-x', usage: { output_tokens } } })
+	const hook = (hookEvent, command, stdout) => ({ type: 'attachment', attachment: { hookEvent, command, stdout: JSON.stringify(stdout) } })
+	const lines = [
+		{ type: 'user', timestamp: '2026-01-01T10:00:00Z', message: { content: 'private words' } },
+		{ type: 'user', message: { content: [{ type: 'tool_result', content: 'private output' }] } },
+		answer('a', 1),
+		answer('a', 5),
+		answer('b', 7),
+		hook('PreToolUse', 'node guard.mjs', { hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'no' } }),
+		hook('Stop', '', { decision: 'block', reason: 'Not done: checks are red (attempt 1 of 3).' }),
+	].map((l) => JSON.stringify(l))
+	const s = summary([...lines, '{"cut in ha'])
+	assert.deepEqual([s.prompts, s.red, s.models['claude-x'].answers, s.models['claude-x'].output], [1, 1, 2, 12])
+	assert.deepEqual(s.guard, { 'deny: no': 1 })
+	assert.doesNotMatch(JSON.stringify(s), /private/)
+})
+
+// inside another sandbox (an agent's shell, verify itself) macOS cannot start a second one
+test('checks started by a hook cannot read keys, touch hooks or leave the project', { skip: !canSandbox() }, () => {
+	const dir = project()
+	mkdirSync(join(dir, '.claude/hooks'), { recursive: true })
+	const key = `.${'env'}.production`
+	writeFileSync(join(dir, key), 'FAKE=1')
+	writeFileSync(join(dir, `.${'env'}.example`), 'NAME=')
+	writeFileSync(
+		join(dir, 'probe.mjs'),
+		`import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { homedir } from 'node:os'
+const can = (f) => { try { f(); return true } catch { return false } }
+const port = await new Promise((r) => { const s = createServer().on('error', () => r(false)).listen(0, '127.0.0.1', () => s.close(() => r(true))) })
+const web = await fetch('https://1.1.1.1', { signal: AbortSignal.timeout(5000) }).then(() => true, () => false)
+console.log(JSON.stringify({ port, web,
+	key: can(() => readFileSync('${key}')), childKey: can(() => execFileSync('cat', ['${key}'], { stdio: 'pipe' })),
+	example: can(() => readFileSync('${key.replace('production', 'example')}')),
+	hook: can(() => writeFileSync('.claude/hooks/x', '')), home: can(() => writeFileSync(homedir() + '/harness-probe.tmp', '')),
+	src: can(() => writeFileSync('src/x', '')) }))`,
+	)
+	const [cmd, args] = sandboxed(dir, 'node', ['probe.mjs'])
+	assert.deepEqual(JSON.parse(execFileSync(cmd, args, { cwd: dir, encoding: 'utf8' })), {
+		port: true, web: false, key: false, childKey: false, example: true, hook: false, home: false, src: true,
+	})
 })
