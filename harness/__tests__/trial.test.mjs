@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { attempt, prepare, schedule, metadata } from '../exam/trial.mjs'
+import { git } from '../lib.mjs'
+import { attempt, commitStart, prepare, schedule, metadata } from '../exam/trial.mjs'
 
 test('alternation reverses each repeated task', () => {
 	assert.deepEqual(schedule([1, 2], 2, ['bare','plugin']).map(x => x.variant[0]), [...'bppbpbbp'])
@@ -53,4 +54,25 @@ test('historical workspace and session outcomes', async t => {
 	const [a,b] = readFileSync(join(cwd,'calls.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line))
 	assert.equal(a.prompt,b.prompt)
 	assert.deepEqual(b.args,[...a.args,'--plugin-dir','/local/plugin'])
+})
+
+test('the starting commit contains the plugin checks even when ignored locally', t => {
+	for (const variant of ['bare', 'plugin']) {
+		const cwd = mkdtempSync(join(tmpdir(), 'trial-base-'))
+		t.after(() => rmSync(cwd, {recursive:true, force:true}))
+		writeFileSync(join(cwd, '.gitignore'), 'harness.config.json\n')
+		writeFileSync(join(cwd, 'package.json'), JSON.stringify({scripts:{typecheck:'tsc', 'test:ci':'vitest run'}}))
+		prepare(cwd, variant)
+		commitStart(cwd, variant)
+		assert.equal(git(cwd,'status','--porcelain'), '')
+		assert.equal(git(cwd,'rev-list','--count','HEAD').trim(), '1')
+		const files = git(cwd,'ls-tree','--name-only','HEAD')
+		assert.equal(files.includes('harness.config.json'), variant === 'plugin')
+		if (variant === 'plugin') {
+			const config = JSON.parse(git(cwd, 'show', 'HEAD:harness.config.json'))
+			assert.deepEqual(config.checks.map(c=>c.cmd), [
+				['npm','run','typecheck'], ['node_modules/.bin/biome','check','.'], ['npm','run','test:ci'],
+			])
+		}
+	}
 })

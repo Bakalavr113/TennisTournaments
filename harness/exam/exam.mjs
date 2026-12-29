@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util'
 import { claude, git, save } from '../lib.mjs'
 import { judgePrompt, runTask, VERDICT_SCHEMA } from '../task.mjs'
 
-import { attempt, metadata, prepare, schedule } from './trial.mjs'
+import { attempt, commitStart, metadata, prepare, schedule } from './trial.mjs'
 
 const REPO = join(import.meta.dirname, '..', '..')
 const CACHE = join(homedir(), '.cache', 'tennis-harness')
@@ -96,11 +96,7 @@ async function workspace(ref, name, overlay, variant) {
 		pkg.scripts.verify = 'node harness/verify.mjs'
 		writeFileSync(join(dir, 'package.json'), `${JSON.stringify(pkg, null, '\t')}\n`)
 	}
-	git(dir, 'init', '-q')
-	writeFileSync(join(dir, '.git', 'info', 'exclude'), '.harness\n')
-	git(dir, 'add', '-A')
-	if (variant === 'plugin') git(dir, 'add', '-f', 'harness.config.json')
-	git(dir, '-c', 'user.name=exam', '-c', 'user.email=exam@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'start')
+	commitStart(dir, variant)
 	return dir
 }
 

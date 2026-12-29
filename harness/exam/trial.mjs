@@ -24,6 +24,14 @@ export function prepare(dir, variant) {
 	if (existsSync(biome)) execFileSync(biome, ['format', '--write', file], { cwd: dir })
 }
 
+export function commitStart(dir, variant) {
+	git(dir, 'init', '-q')
+	writeFileSync(join(dir, '.git', 'info', 'exclude'), '.harness\n')
+	git(dir, 'add', '-A')
+	if (variant === 'plugin') git(dir, 'add', '-f', 'harness.config.json')
+	git(dir, '-c', 'user.name=exam', '-c', 'user.email=exam@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'start')
+}
+
 export function schedule(tasks, repeat, variants) {
 	return Array.from({ length: repeat }, (_, i) => tasks.flatMap((t, j) =>
 		((i + j) % 2 ? variants.slice().reverse() : variants).map(variant => ({ t, n: i + 1, variant }))
