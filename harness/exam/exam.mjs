@@ -2,7 +2,7 @@
 /**
  * The exam: bugs this project has already closed, solved again from the commit before the fix.
  *   node harness/exam/exam.mjs control                     free: nothing = 0 %, real fix = 100 %
- *   node harness/exam/exam.mjs run --variant core --yes    paid: bare | core | orchestrated
+ *   node harness/exam/exam.mjs run --variant core --yes    paid: bare | plugin | bare,plugin | core | orchestrated
  *   node harness/exam/exam.mjs judge --yes                 paid: does the judge tell good from broken
  * Options: --only a,b · --repeat 2 · --jobs 2 (default) · --model opus · --budget 3 (dollars per task)
  * The agent gets a copy without git history; the hidden tests are put in after it has finished.
@@ -14,6 +14,8 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { claude, git, save } from '../lib.mjs'
 import { judgePrompt, runTask, VERDICT_SCHEMA } from '../task.mjs'
+
+import { attempt, commitStart, metadata, prepare, schedule } from './trial.mjs'
 
 const REPO = join(import.meta.dirname, '..', '..')
 const CACHE = join(homedir(), '.cache', 'tennis-harness')
@@ -80,12 +82,13 @@ function release(dir, ref) {
 	spare.set(source, [...(spare.get(source) ?? []), parked])
 }
 
-async function workspace(ref, name, overlay) {
+async function workspace(ref, name, overlay, variant) {
 	const dir = join(CACHE, 'work', `${process.pid}`, name)
 	mkdirSync(dir, { recursive: true })
 	const tar = execFileSync('git', ['archive', ref], { cwd: REPO, maxBuffer: 1e9 })
 	execFileSync('tar', ['-x', '-C', dir], { input: tar })
 	await takeModules(deps(ref), join(dir, 'node_modules'))
+	if (variant) prepare(dir, variant)
 	if (overlay) {
 		for (const f of OVERLAY)
 			if (existsSync(join(REPO, f))) cpSync(join(REPO, f), join(dir, f), { recursive: true })
@@ -93,10 +96,7 @@ async function workspace(ref, name, overlay) {
 		pkg.scripts.verify = 'node harness/verify.mjs'
 		writeFileSync(join(dir, 'package.json'), `${JSON.stringify(pkg, null, '\t')}\n`)
 	}
-	git(dir, 'init', '-q')
-	writeFileSync(join(dir, '.git', 'info', 'exclude'), '.harness\n')
-	git(dir, 'add', '-A')
-	git(dir, '-c', 'user.name=exam', '-c', 'user.email=exam@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'start')
+	commitStart(dir, variant)
 	return dir
 }
 
@@ -260,16 +260,55 @@ process.on('exit', () => {
 	if (mode !== 'run') rmSync(join(CACHE, 'work', `${process.pid}`), { recursive: true, force: true })
 })
 if (mode === 'control') process.exit((await control()) ? 0 : 1)
-if (!['run', 'judge'].includes(mode) || !['bare', 'core', 'orchestrated'].includes(opt.variant)) {
-	console.error('usage: exam.mjs control | run --variant bare|core|orchestrated --yes | judge --yes')
+if (!['run', 'judge'].includes(mode) || !['bare', 'plugin', 'bare,plugin', 'plugin,bare', 'core', 'orchestrated'].includes(opt.variant)) {
+	console.error('usage: exam.mjs control | run --variant bare|plugin|bare,plugin|core|orchestrated --yes | judge --yes')
 	process.exit(2)
 }
 if (!opt.yes) {
-	const runs = tasks.length * Number(opt.repeat)
+	const runs = tasks.length * Number(opt.repeat) * opt.variant.split(',').length
 	console.error(`This spends money or subscription limits: ${runs} task runs, capped near $${runs * Number(opt.budget)}. Add --yes to start.`)
 	process.exit(2)
 }
+async function trial() {
+	const variants = opt.variant.split(',')
+	const plugin = join(REPO, '..', 'agent-harness', 'plugin')
+	const info = metadata(REPO, plugin, opt.model, variants.includes('plugin'))
+	if (!info.model || !tasks.length || !Number.isSafeInteger(+opt.repeat) || +opt.repeat < 1 ||
+		(opt.only && tasks.length !== opt.only.split(',').length)) throw Error('Invalid model, tasks or repeat')
+	const runs = schedule(tasks, +opt.repeat, variants)
+	const id = new Date().toISOString().replace(/[:.]/g, '-')
+	const file = join(REPO, '.harness', 'results', id + '-trial.json')
+	const rows = []
+	console.log(file)
+	// Serialize pairs and remove each graded workspace before starting the next session.
+	for (const { t, n, variant } of runs) {
+		const name = [id, variant, t.commit, n].join('-')
+		const row = { ...info, commit: t.commit, variant, repeat: n }
+		const before = sleeps
+		const started = Date.now()
+		try {
+			const dir = await workspace(t.commit + '^', name, false, variant)
+			Object.assign(row, await attempt({
+				cwd: dir, prompt: textOf(t), model: opt.model, write: true, budget: opt.budget, turns: 60,
+				log: join(REPO, '.harness', 'exam-logs', name + '.json'),
+			}, variant, plugin, () => grade(dir, t.commit), () => sleeps > before))
+		} catch (e) {
+			Object.assign(row, { status: 'exam-error', note: e.message, pass: null, cost: null,
+				ms: Date.now() - started, slept: sleeps > before, claimed: 'unknown', falseDone: null,
+				blocks: 0, denials: 0, recovered: false })
+		}
+		rows.push(row)
+		save(file + '.tmp', JSON.stringify({ name: 'trial', options: opt, planned: runs.length, rows }, null, 2))
+		renameSync(file + '.tmp', file)
+		console.log(name, row.status, row.pass, row.slept ? 'sleep' : '', row.cost)
+		rmSync(join(CACHE, 'work', String(process.pid), name), { recursive: true, force: true })
+		if (row.status !== 'graded' || row.slept) process.exitCode = 1
+		if (['plugin-load', 'missing-stop', 'hook-error', 'exam-error', 'cli'].includes(row.status)) break
+	}
+}
+
 if (mode === 'judge') await judge()
+else if (opt.variant.includes('plugin') || opt.variant === 'bare') await trial()
 else {
 	for (const t of tasks) deps(`${t.commit}^`)
 	const runs = Array.from({ length: Number(opt.repeat) }, (_, n) => tasks.map((t) => [t, n + 1])).flat()

@@ -47,11 +47,12 @@ export function claude({
 	tools = write ? WORK_TOOLS : READ_TOOLS,
 	budget,
 	turns,
+	trial = false, plugin, timeoutMs = 20 * 60_000,
 	log,
 }) {
 	const args = [
 		'-p',
-		'--output-format=json',
+		...(trial ? ['--output-format=stream-json', '--verbose'] : ['--output-format=json']),
 		`--model=${MODELS[model]}`,
 		'--setting-sources=project',
 		'--strict-mcp-config',
@@ -62,6 +63,7 @@ export function claude({
 		`--max-turns=${turns}`,
 		`--max-budget-usd=${budget}`,
 	]
+	if (plugin) args.push('--plugin-dir', plugin)
 	if (schema) args.push(`--json-schema=${JSON.stringify(schema)}`)
 	if (resume) args.push(`--resume=${resume}`)
 	const started = Date.now()
@@ -75,20 +77,38 @@ export function claude({
 		child.stderr.on('data', (c) => {
 			err += c
 		})
-		const timer = setTimeout(() => child.kill('SIGTERM'), 20 * 60_000)
+		let timedOut = false, finished = false, force
+		const timer = setTimeout(() => {
+			timedOut = true
+			child.kill('SIGTERM')
+			force = setTimeout(() => child.kill('SIGKILL'), 5000)
+		}, timeoutMs)
 		const finish = (code) => {
+			if (finished) return
+			finished = true
+			clearTimeout(force)
 			clearTimeout(timer)
+			let loaded = null
 			let r = {}
 			try {
-				r = JSON.parse(out)
+				if (trial) {
+					const messages = out.trim().split('\n').map(line => JSON.parse(line))
+					const init = messages.find(m => m.type === 'system' && m.subtype === 'init')
+					r = messages.findLast(m => m.type === 'result') ?? {}
+					if (init?.session_id && init.session_id === r.session_id && Array.isArray(init.plugins))
+						loaded = init.plugins.some(p => p.name === 'agent-harness')
+				} else r = JSON.parse(out) ?? {}
 			} catch {
 				err ||= 'the CLI did not return JSON'
 			}
 			if (log) save(log, JSON.stringify({ model, prompt, code, err, result: r }, null, 2))
+			const failure = timedOut ? 'timeout' : /max_budget/.test(r.subtype) ? 'budget'
+				: code !== 0 || r.is_error || r.subtype !== 'success' || typeof r.result !== 'string' ? 'cli' : null
 			resolve({
-				ok: code === 0 && !r.is_error && (!schema || !!r.structured_output),
+				failure, loaded, reportedCost: r.total_cost_usd ?? null,
+				ok: !timedOut && code === 0 && !r.is_error && (!schema || !!r.structured_output),
 				error: r.subtype && r.subtype !== 'success' ? r.subtype : err.slice(0, 300),
-				text: r.result ?? '',
+				text: typeof r.result === 'string' ? r.result : '',
 				data: r.structured_output ?? null,
 				session: r.session_id ?? null,
 				cost: r.total_cost_usd ?? 0,
